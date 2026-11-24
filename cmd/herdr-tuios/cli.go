@@ -26,7 +26,10 @@ Usage: herdr-tuios [--session NAME] [--remote SSH_TARGET]   launch (terminals li
   notification show <title> [--body TEXT] [--sound none|done|request]
   action    list | invoke <action>          any key-bindable action (e.g. command_palette)
   plugin    list|install|uninstall|link|unlink|enable|disable|reload
-            action list|invoke <plugin.action> · pane open|close <plugin.pane> · log list
+            action list|invoke <plugin.action> · pane open|close <plugin.pane>
+            panel list|toggle <plugin.panel> · log list
+  store     get|set|rm|list <key> [json]      plugin storage kept in herdr-core ($HERDR_PLUGIN_ID)
+  ui        prompt <title> [--value V] | confirm <title> [--detail D] | pick <title> <items...>
   api       call <method> [json-params]
   status                                   is an instance running here?
   --version · --default-config · --themes
@@ -215,8 +218,12 @@ func cli(args []string) int {
 		if id == "" {
 			id = f.arg(1)
 		}
-		if id == "" && os.Getenv("HERDR_PANE_ID") != "" && !f.on["current"] {
+		if id == "" && !f.on["current"] {
+			// Inside a pane: the core tells each program its terminal.
 			id = os.Getenv("HERDR_PANE_ID")
+			if id == "" && os.Getenv("HERDR_TUIOS") == "1" {
+				id = os.Getenv("HC_TERMINAL_ID")
+			}
 		}
 		p := map[string]any{"pane_id": id, "pane": id}
 		switch verb {
@@ -293,6 +300,68 @@ func cli(args []string) int {
 		}
 	case "plugin":
 		return pluginCLI(f)
+	case "store":
+		pid := f.kv["plugin"]
+		if pid == "" {
+			pid = os.Getenv("HERDR_PLUGIN_ID")
+		}
+		p := map[string]any{"plugin": pid, "key": f.arg(1)}
+		switch verb {
+		case "get":
+			res, err := call("store.get", p)
+			if err != nil {
+				return out(nil, err)
+			}
+			var v struct{ Value any }
+			_ = json.Unmarshal(res, &v)
+			b, _ := json.Marshal(v.Value)
+			fmt.Println(string(b))
+			return 0
+		case "set":
+			var v any
+			if err := json.Unmarshal([]byte(f.arg(2)), &v); err != nil {
+				v = f.arg(2) // plain text
+			}
+			p["value"] = v
+			return out(call("store.set", p))
+		case "rm":
+			return out(call("store.set", p))
+		case "list":
+			return out(call("store.list", p))
+		}
+	case "ui":
+		switch verb {
+		case "prompt":
+			res, err := call("ui.prompt", map[string]any{"title": f.arg(1), "value": f.kv["value"]})
+			if err != nil {
+				return 1
+			}
+			var v struct{ Value string }
+			_ = json.Unmarshal(res, &v)
+			fmt.Println(v.Value)
+			return 0
+		case "confirm":
+			res, err := call("ui.confirm", map[string]any{"title": f.arg(1), "detail": f.kv["detail"]})
+			var v struct{ Confirmed bool }
+			_ = json.Unmarshal(res, &v)
+			if err != nil || !v.Confirmed {
+				return 1
+			}
+			return 0
+		case "pick":
+			var items []any
+			for _, x := range f.pos[2:] {
+				items = append(items, x)
+			}
+			res, err := call("ui.pick", map[string]any{"title": f.arg(1), "items": items})
+			if err != nil {
+				return 1
+			}
+			var v struct{ Value string }
+			_ = json.Unmarshal(res, &v)
+			fmt.Println(v.Value)
+			return 0
+		}
 	}
 	fmt.Fprintln(os.Stderr, "unknown command; see herdr-tuios --help")
 	return 2
@@ -366,6 +435,13 @@ func pluginCLI(f flags) int {
 			return out(call("plugin.pane.open", map[string]any{"pane": f.arg(2)}))
 		case "close":
 			return out(call("plugin.pane.close", nil))
+		}
+	case "panel":
+		switch f.arg(1) {
+		case "list":
+			return out(call("plugin.panel.list", nil))
+		case "toggle", "open", "close":
+			return out(call("plugin.panel.toggle", map[string]any{"panel": f.arg(2)}))
 		}
 	case "log":
 		return out(call("plugin.log.list", map[string]any{"plugin_id": f.kv["plugin"]}))

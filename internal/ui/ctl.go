@@ -78,6 +78,10 @@ func (m *Model) handleConn(c net.Conn) {
 		}
 		ch := make(chan any, 1)
 		m.post(ctlMsg{req, ch})
+		wait := 30 * time.Second
+		if strings.HasPrefix(req.Method, "ui.") {
+			wait = 30 * time.Minute // a person is answering
+		}
 		select {
 		case r := <-ch:
 			if err, ok := r.(error); ok {
@@ -85,7 +89,7 @@ func (m *Model) handleConn(c net.Conn) {
 			} else {
 				_ = enc.Encode(reply(req.ID, r, nil))
 			}
-		case <-time.After(30 * time.Second):
+		case <-time.After(wait):
 			_ = enc.Encode(reply(req.ID, nil, errors.New("timed out")))
 		}
 	}
@@ -129,6 +133,9 @@ func (m *Model) direct(req ctlReq) (any, error, bool) {
 	var p params
 	_ = json.Unmarshal(req.Params, &p)
 	switch req.Method {
+	case "store.get", "store.set", "store.list":
+		res, err := m.store(req.Method, p)
+		return res, err, true
 	case "ping":
 		return map[string]any{"pong": true, "version": "herdr-tuios"}, nil, true
 	case "pane.read", "agent.read":
@@ -152,6 +159,9 @@ func (m *Model) direct(req ctlReq) (any, error, bool) {
 func (m *Model) onCtl(msg ctlMsg) tea.Cmd {
 	var p params
 	_ = json.Unmarshal(msg.req.Params, &p)
+	if m.dialog(msg.req.Method, p, msg.reply) {
+		return nil
+	}
 	res, cmd, err := m.ctl(msg.req.Method, p)
 	if err != nil {
 		msg.reply <- err
@@ -530,6 +540,7 @@ func (m *Model) ctl(method string, p params) (any, tea.Cmd, error) {
 		return map[string]any{"plugins": out}, nil, nil
 	case "plugin.reload":
 		errs := m.plugins.Load()
+		m.rebuildKeys()
 		var es []string
 		for _, e := range errs {
 			es = append(es, e.Error())
@@ -551,6 +562,15 @@ func (m *Model) ctl(method string, p params) (any, tea.Cmd, error) {
 	case "plugin.pane.open":
 		m.openPluginPane(p.s("pane"))
 		return map[string]any{"ok": true}, nil, nil
+	case "plugin.panel.toggle":
+		m.togglePanel(p.s("panel"))
+		return map[string]any{"open": m.panels[p.s("panel")] != nil}, nil, nil
+	case "plugin.panel.list":
+		var out []any
+		for _, pl := range m.plugins.Panels() {
+			out = append(out, map[string]any{"panel": pl.Qualified, "title": pl.Title, "place": pl.Place, "open": m.panels[pl.Qualified] != nil})
+		}
+		return map[string]any{"panels": out}, nil, nil
 	case "plugin.pane.close", "popup.close":
 		m.closePopup()
 		return map[string]any{"ok": true}, nil, nil
@@ -655,4 +675,80 @@ func namedKey(k string) []byte {
 		}
 	}
 	return []byte(k)
+}
+
+// dialog opens a plugin-requested dialog; the reply goes out when the
+// person answers.
+func (m *Model) dialog(method string, p params, reply chan any) bool {
+	cancelled := func() { reply <- ctlErr{"cancelled"} }
+	switch method {
+	case "ui.prompt":
+		pr := newPrompt(p.s("title"), p.s("value"), func(v string) { reply <- map[string]any{"value": v} })
+		pr.cancel = cancelled
+		m.overlay = pr
+	case "ui.confirm":
+		c := newConfirm(p.s("title"), p.s("detail"), func() { reply <- map[string]any{"confirmed": true} })
+		c.no = func() { reply <- map[string]any{"confirmed": false} }
+		m.overlay = c
+	case "ui.pick":
+		raw, _ := p["items"].([]any)
+		var items []item
+		for i, x := range raw {
+			i, label := i, fmt.Sprint(x)
+			items = append(items, item{label: label, run: func() tea.Cmd { reply <- map[string]any{"index": i, "value": label}; return nil }})
+		}
+		l := newList(p.s("title"), items)
+		l.cancel = cancelled
+		m.overlay = l
+	default:
+		return false
+	}
+	return true
+}
+
+var docNameRe = strings.NewReplacer(" ", "-", "/", "-", ":", "-")
+
+// store is a small persisted key/value space per plugin, kept in the core
+// (so it survives restarts and is shared by every herdr-tuios on that core).
+func (m *Model) store(method string, p params) (any, error) {
+	id := strings.ToLower(docNameRe.Replace(p.s("plugin")))
+	if id == "" {
+		id = "shared"
+	}
+	name := "ht-" + id
+	if len(name) > 32 {
+		name = name[:32]
+	}
+	for try := 0; try < 4; try++ {
+		var cur struct {
+			Value   map[string]any `json:"value"`
+			Version uint64         `json:"version"`
+		}
+		if err := m.core.Call("doc.get", map[string]any{"name": name}, &cur); err != nil {
+			return nil, err
+		}
+		if cur.Value == nil {
+			cur.Value = map[string]any{}
+		}
+		switch method {
+		case "store.list":
+			return map[string]any{"values": cur.Value}, nil
+		case "store.get":
+			return map[string]any{"value": cur.Value[p.s("key")]}, nil
+		}
+		if p["value"] == nil {
+			delete(cur.Value, p.s("key"))
+		} else {
+			cur.Value[p.s("key")] = p["value"]
+		}
+		err := m.core.Call("doc.set", map[string]any{"name": name, "value": cur.Value, "version": cur.Version}, nil)
+		var rpc *hc.RPCError
+		if err == nil {
+			return map[string]any{"ok": true}, nil
+		}
+		if !errors.As(err, &rpc) || rpc.Data.Kind != "conflict" {
+			return nil, err
+		}
+	}
+	return nil, errors.New("store kept changing")
 }

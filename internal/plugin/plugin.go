@@ -35,9 +35,11 @@ type Manifest struct {
 	Events      []Entry  `toml:"events" json:"events,omitempty"`
 	Panes       []Entry  `toml:"panes" json:"panes,omitempty"`
 	Links       []Entry  `toml:"link_handlers" json:"link_handlers,omitempty"`
-	// herdr-tuios additions (desktop-style): palette entries and keys.
+	// herdr-tuios additions (desktop-style): palette entries, key bindings
+	// for actions, and panels docked beside the panes.
 	Palette []Entry `toml:"palette" json:"palette,omitempty"`
 	Keys    []Entry `toml:"keys" json:"keys,omitempty"`
+	Panels  []Entry `toml:"panels" json:"panels,omitempty"`
 }
 
 // Entry is one build/startup/action/event/pane/link item.
@@ -55,6 +57,8 @@ type Entry struct {
 	Key       string   `toml:"key" json:"key,omitempty"`
 	Platforms []string `toml:"platforms" json:"platforms,omitempty"`
 	Group     string   `toml:"group" json:"group,omitempty"`
+	Place     string   `toml:"place" json:"place,omitempty"` // panels: left | right | bottom
+	Size      any      `toml:"size" json:"size,omitempty"`   // panels: cells or "30%"
 }
 
 // Plugin is a loaded plugin.
@@ -341,6 +345,30 @@ func (m *Manager) Actions() []Action {
 	return out
 }
 
+// KeyBindings is every plugin key: actions with `key`, and [[keys]]
+// entries (key = "...", action = "id", or another plugin's qualified id).
+func (m *Manager) KeyBindings() []Action {
+	var out []Action
+	for _, a := range m.Actions() {
+		if a.Key != "" {
+			out = append(out, a)
+		}
+	}
+	for _, p := range m.active() {
+		for _, k := range p.Keys {
+			if k.Key == "" || k.Action == "" {
+				continue
+			}
+			q := k.Action
+			if !strings.Contains(q, ".") {
+				q = p.ID + "." + q
+			}
+			out = append(out, Action{Qualified: q, Plugin: p.Name, Title: k.Title, Key: k.Key})
+		}
+	}
+	return out
+}
+
 // HasAction reports whether a qualified action exists.
 func (m *Manager) HasAction(q string) bool {
 	for _, a := range m.Actions() {
@@ -521,4 +549,31 @@ func (m *Manager) Logs() []Log {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Log(nil), m.logs...)
+}
+
+// Panel is a [[panels]] entry: a program docked beside the panes.
+type Panel struct {
+	Qualified, Title, Place, Size, Key, Root string
+	Command                                   []string
+}
+
+// Panels lists the panels of enabled plugins.
+func (m *Manager) Panels() []Panel {
+	var out []Panel
+	for _, p := range m.active() {
+		for _, e := range p.Panels {
+			if !onPlatform(e.Platforms) || len(e.Command) == 0 {
+				continue
+			}
+			pl := Panel{Qualified: p.ID + "." + e.ID, Title: e.Title, Place: e.Place, Size: str(e.Size), Key: e.Key, Root: p.Root, Command: e.Command}
+			if pl.Title == "" {
+				pl.Title = p.Name
+			}
+			if pl.Place == "" {
+				pl.Place = "right"
+			}
+			out = append(out, pl)
+		}
+	}
+	return out
 }

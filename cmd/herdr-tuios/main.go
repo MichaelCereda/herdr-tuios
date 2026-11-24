@@ -32,7 +32,7 @@ func main() {
 }
 
 func run() int {
-	if os.Getenv("HERDR_ENV") == "1" && os.Getenv("HERDR_TUIOS_ALLOW_NESTED") == "" {
+	if (os.Getenv("HERDR_ENV") == "1" || os.Getenv("HERDR_TUIOS") == "1") && os.Getenv("HERDR_TUIOS_ALLOW_NESTED") == "" {
 		fmt.Fprintln(os.Stderr, "herdr-tuios: already inside Herdr (set HERDR_TUIOS_ALLOW_NESTED=1 to nest)")
 		return 1
 	}

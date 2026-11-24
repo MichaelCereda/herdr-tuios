@@ -91,6 +91,8 @@ type Model struct {
 	detachOnly    bool
 	notified      map[string]string // terminal → last notified state
 	popup         *popupPane
+	panels        map[string]*panelState
+	panelFocus    string
 }
 
 // New connects to the core and loads state.
@@ -102,7 +104,7 @@ func New(cfg *config.Config) (*Model, error) {
 	m := &Model{
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
-		view: loadView(), lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
@@ -170,6 +172,8 @@ func (m *Model) Start() error {
 		m.post(coreLostMsg{m.core.Err()})
 	}()
 	m.plugins.Load()
+	m.rebuildKeys()
+	m.restorePanels()
 	m.plugins.Startup(m.pluginEnv(nil))
 	return nil
 }

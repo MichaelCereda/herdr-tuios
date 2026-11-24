@@ -126,9 +126,10 @@ func (f *field) draw(buf uv.Screen, x, y, w int, st uv.Style, cur color.Color) {
 // --- prompt ---
 
 type prompt struct {
-	title string
-	f     field
-	ok    func(string)
+	title  string
+	f      field
+	ok     func(string)
+	cancel func()
 }
 
 func newPrompt(title, value string, ok func(string)) *prompt {
@@ -141,6 +142,9 @@ func (p *prompt) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.overlay = nil
+		if p.cancel != nil {
+			p.cancel()
+		}
 	case "enter":
 		m.overlay = nil
 		p.ok(strings.TrimSpace(p.f.String()))
@@ -164,10 +168,11 @@ func (p *prompt) draw(m *Model, buf uv.Screen) {
 type confirm struct {
 	title, detail string
 	yes           func()
+	no            func()
 }
 
 func newConfirm(title, detail string, yes func()) *confirm {
-	return &confirm{title, detail, yes}
+	return &confirm{title: title, detail: detail, yes: yes}
 }
 
 func (c *confirm) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
@@ -177,6 +182,9 @@ func (c *confirm) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 		c.yes()
 	case "n", "N", "esc", "q", "ctrl+c":
 		m.overlay = nil
+		if c.no != nil {
+			c.no()
+		}
 	}
 	return nil
 }
@@ -216,6 +224,7 @@ type list struct {
 	hint      string
 	rowY      map[int]int // shown index → screen row, from the last draw
 	box       doc.Rect
+	cancel    func()
 }
 
 func (l *list) refilter() {
@@ -257,6 +266,9 @@ func (l *list) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		m.overlay = nil
+		if l.cancel != nil {
+			l.cancel()
+		}
 		return nil
 	case "up", "ctrl+p", "shift+tab":
 		l.sel = max(l.sel-1, 0)
@@ -480,6 +492,10 @@ func newPalette(m *Model) overlay {
 	for _, pa := range m.plugins.Actions() {
 		pa := pa
 		items = append(items, item{label: pa.Title, detail: pa.Plugin, words: pa.Qualified, run: func() tea.Cmd { m.invokePluginAction(pa.Qualified, "palette"); return nil }})
+	}
+	for _, pl := range m.plugins.Panels() {
+		pl := pl
+		items = append(items, item{label: "Toggle panel: " + pl.Title, detail: pl.Place, right: pl.Key, run: func() tea.Cmd { m.togglePanel(pl.Qualified); return nil }})
 	}
 	for _, pp := range m.plugins.Panes() {
 		pp := pp

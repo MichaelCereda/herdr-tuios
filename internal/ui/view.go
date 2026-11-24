@@ -25,6 +25,9 @@ type viewState struct {
 	Indicators string `json:"indicators,omitempty"`
 	Toast      string `json:"toast,omitempty"`
 	Sound      *bool  `json:"sound,omitempty"`
+	// Open plugin panels and their terminals.
+	Panels     []string          `json:"panels,omitempty"`
+	PanelAddrs map[string]string `json:"panel_addrs,omitempty"`
 	path       string
 }
 
@@ -41,6 +44,9 @@ func loadView() *viewState {
 	}
 	if v.Zoom == nil {
 		v.Zoom = map[string]bool{}
+	}
+	if v.PanelAddrs == nil {
+		v.PanelAddrs = map[string]string{}
 	}
 	if v.Collapsed == nil {
 		v.Collapsed = map[string]bool{}

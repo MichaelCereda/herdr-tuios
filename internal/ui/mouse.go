@@ -54,6 +54,12 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		return m.popupMouse(msg)
 	}
 	g := &m.geo
+	if q, ps := m.panelAt(x, y); ps != nil && divDrag == nil {
+		return m.panelMouse(q, ps, msg)
+	}
+	if isClick && x >= g.sidebarW {
+		m.panelFocus = ""
+	}
 
 	// Divider drag.
 	if divDrag != nil {
@@ -380,6 +386,9 @@ func (l *list) click(m *Model, x, y int, b tea.MouseButton) tea.Cmd {
 	}
 	if !inRect(l.box, x, y) {
 		m.overlay = nil
+		if l.cancel != nil {
+			l.cancel()
+		}
 	}
 	return nil
 }

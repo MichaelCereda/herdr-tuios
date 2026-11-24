@@ -74,6 +74,11 @@ func ThemeNames() []string {
 			out = append(out, k)
 		}
 	}
+	for _, n := range userThemeNames() {
+		if _, builtin := themes[n]; !builtin {
+			out = append(out, n)
+		}
+	}
 	sort.Strings(out)
 	return out
 }
@@ -115,49 +120,11 @@ func themeFrom(cfg *config.Config, dark bool) Theme {
 	}
 	t, ok := themes[name]
 	if !ok {
-		t = themes["catppuccin"]
-	}
-	apply := func(m map[string]any) {
-		for k, v := range m {
-			s, ok := v.(string)
-			if !ok {
-				continue
-			}
-			var c color.Color
-			if s != "reset" {
-				c = parseColor(s)
-				if c == nil {
-					continue
-				}
-			}
-			switch k {
-			case "panel_bg":
-				t.PanelBg = c
-			case "sidebar_bg":
-				t.SidebarBg = c
-			case "active_row_bg":
-				t.ActiveRowBg = c
-			case "selection_bg":
-				t.SelectionBg = c
-			case "text":
-				t.Text = c
-			case "muted", "overlay":
-				t.Muted = c
-			case "border":
-				t.Border = c
-			case "accent":
-				t.Accent = c
-			case "red":
-				t.Red = c
-			case "green":
-				t.Green = c
-			case "yellow":
-				t.Yellow = c
-			case "blue":
-				t.Blue = c
-			}
+		if t, ok = loadUserTheme(name); !ok {
+			t = themes["catppuccin"]
 		}
 	}
+	apply := func(m map[string]any) { applyTokens(&t, m) }
 	apply(cfg.Theme.Custom)
 	if cfg.Theme.AutoSwitch {
 		key := "light"

@@ -28,7 +28,9 @@ func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd s
 	}
 	params := map[string]any{
 		"cwd": cwd, "labels": labels, "keep": true, "no_parent": true,
-		"env": map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "herdr"},
+		"env": map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "herdr",
+			// Programs in panes can drive this app: `herdr-tuios pane split` etc.
+			"HERDR_TUIOS": "1", "HERDR_SOCKET_PATH": ControlSocket(), "HERDR_BIN_PATH": selfPath()},
 	}
 	if len(argv) > 0 {
 		params["argv"] = argv
@@ -647,4 +649,9 @@ func (m *Model) runCommand(c *config.Command) tea.Cmd {
 			return execDoneMsg{c.Command, err}
 		}
 	}
+}
+
+func selfPath() string {
+	p, _ := os.Executable()
+	return p
 }

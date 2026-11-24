@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -212,6 +213,9 @@ func (m *Model) inputPane() interface {
 	if m.popup != nil && m.popup.p != nil {
 		return m.popup.p
 	}
+	if ps := m.panels[m.panelFocus]; ps != nil && ps.p != nil {
+		return ps.p
+	}
 	if p := m.focusedPane(); p != nil {
 		return p
 	}
@@ -332,14 +336,25 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 		if p := m.focusedPane(); p != nil {
 			p.Write([]byte("\x0c"))
 		}
-	case "focus_pane_left":
-		m.focusDir(-1, 0)
-	case "focus_pane_right":
-		m.focusDir(1, 0)
-	case "focus_pane_up":
-		m.focusDir(0, -1)
-	case "focus_pane_down":
-		m.focusDir(0, 1)
+	case "focus_pane_left", "focus_pane_right", "focus_pane_up", "focus_pane_down", "cycle_pane_next", "cycle_pane_previous":
+		if m.panelFocus != "" {
+			m.panelFocus = ""
+			return nil
+		}
+		switch name {
+		case "focus_pane_left":
+			m.focusDir(-1, 0)
+		case "focus_pane_right":
+			m.focusDir(1, 0)
+		case "focus_pane_up":
+			m.focusDir(0, -1)
+		case "focus_pane_down":
+			m.focusDir(0, 1)
+		case "cycle_pane_next":
+			m.cyclePane(1)
+		case "cycle_pane_previous":
+			m.cyclePane(-1)
+		}
 	case "swap_pane_left":
 		m.swapDir(-1, 0)
 	case "swap_pane_right":
@@ -348,10 +363,6 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 		m.swapDir(0, -1)
 	case "swap_pane_down":
 		m.swapDir(0, 1)
-	case "cycle_pane_next":
-		m.cyclePane(1)
-	case "cycle_pane_previous":
-		m.cyclePane(-1)
 	case "last_pane":
 		if t != nil {
 			if id := m.lastFocus[t.ID]; id != "" && t.Root.Find(id) != nil {
@@ -388,6 +399,10 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 	case "copy_mode":
 		m.enterCopy()
 	default:
+		if strings.HasPrefix(name, "panel:") {
+			m.togglePanel(strings.TrimPrefix(name, "panel:"))
+			return nil
+		}
 		if m.plugins.HasAction(name) {
 			m.invokePluginAction(name, "keybinding")
 		}
@@ -486,6 +501,7 @@ func (m *Model) reloadConfig() {
 	m.keys = newKeymap(cfg)
 	m.theme = themeFrom(cfg, m.dark)
 	m.plugins.Load()
+	m.rebuildKeys()
 	m.flash("config reloaded")
 }
 

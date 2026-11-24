@@ -33,3 +33,22 @@ id = "issues"
 title = "Open issue"
 pattern = "^https://github\\.com/.+/issues/[0-9]+$"
 action = "greet"
+
+# herdr-tuios additions: a panel docked beside the panes (like a desktop mod),
+# a palette-only entry, and a key binding.
+[[panels]]
+id = "files"
+title = "Files"
+place = "right"
+size = "32"
+key = "prefix+alt+f"
+command = ["sh", "-c", "while :; do clear; ls -1p \"${HERDR_PLUGIN_ROOT}\"; sleep 2; done"]
+
+[[palette]]
+id = "pick"
+title = "Hello: pick a greeting"
+command = ["sh", "-c", "g=$($HERDR_BIN_PATH ui pick 'Greeting' hi hello hey) && $HERDR_BIN_PATH store set last \"$g\" && $HERDR_BIN_PATH notification show \"$g!\""]
+
+[[keys]]
+key = "prefix+alt+h"
+action = "greet"

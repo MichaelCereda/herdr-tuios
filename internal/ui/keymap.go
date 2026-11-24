@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"herdr-tuios/internal/config"
+	"herdr-tuios/internal/plugin"
 )
 
 // Default bindings: herdr 0.9.5's.
@@ -165,6 +166,19 @@ func newKeymap(cfg *config.Config) *keymap {
 	return km
 }
 
+// addPlugin binds plugin actions that carry a key.
+func (km *keymap) addPlugin(acts []plugin.Action) {
+	for _, a := range acts {
+		if a.Key == "" {
+			continue
+		}
+		if b, ok := parseSpec(a.Key, "prefix"); ok {
+			b.action = a.Qualified
+			km.bindings = append(km.bindings, b)
+		}
+	}
+}
+
 func keyNames(msg tea.KeyPressMsg) []string {
 	s, k := strings.ToLower(msg.String()), strings.ToLower(msg.Keystroke())
 	out := []string{msg.String(), s, k}
@@ -223,4 +237,18 @@ func (km *keymap) describe(action string) string {
 		out = append(out, k)
 	}
 	return strings.Join(out, ", ")
+}
+
+func (m *Model) rebuildKeys() {
+	m.keys = newKeymap(m.cfg)
+	m.keys.addPlugin(m.plugins.KeyBindings())
+	for _, p := range m.plugins.Panels() {
+		if p.Key == "" {
+			continue
+		}
+		if b, ok := parseSpec(p.Key, "prefix"); ok {
+			b.action = "panel:" + p.Qualified
+			m.keys.bindings = append(m.keys.bindings, b)
+		}
+	}
 }

@@ -86,6 +86,7 @@ func (m *Model) sync() {
 			area.H--
 		}
 	}
+	area = m.carvePanels(area)
 	g.paneArea = area
 	visible := map[string]string{} // terminal → node id
 	if t != nil {
@@ -149,6 +150,7 @@ func (m *Model) sync() {
 			p.Focus(true)
 		}
 	}
+	m.syncPanels()
 	if m.popup != nil {
 		m.syncPopup()
 	}
@@ -179,6 +181,9 @@ func (m *Model) View() tea.View {
 		m.drawTabBar(buf)
 	}
 	cursor := m.drawPanes(buf)
+	if c := m.drawPanels(buf); c != nil || m.panelFocus != "" {
+		cursor = c
+	}
 	if m.popup != nil {
 		if c := m.drawPopup(buf); c != nil {
 			cursor = c
