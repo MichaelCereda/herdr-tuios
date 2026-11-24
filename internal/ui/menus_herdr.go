@@ -137,6 +137,10 @@ func (m *Model) spaceMenu(x, y int, id string) {
 		}
 	}
 	act := func(a string) func() tea.Cmd { return func() tea.Cmd { m.switchSpace(id); return m.action(a, 0) } }
+	set := func(o overlay) func() tea.Cmd { return func() tea.Cmd { m.overlay = o; return nil } }
+	wt := func(f func(*Model, string) overlay) func() tea.Cmd {
+		return func() tea.Cmd { return set(f(m, id))() }
+	}
 	rename := menuItem{label: "Rename", run: act("rename_workspace")}
 	closeIt := menuItem{label: "Close", run: act("close_workspace")}
 	var items []menuItem
@@ -144,17 +148,17 @@ func (m *Model) spaceMenu(x, y int, id string) {
 	case c.main == "":
 		items = []menuItem{rename, closeIt}
 	case c.main != c.top:
-		items = []menuItem{rename, closeIt, {label: "Delete worktree checkout...", run: act("remove_worktree")}}
+		items = []menuItem{rename, closeIt, {label: "Delete worktree checkout...", run: wt(newWorktreeRemove)}}
 	case hasKids:
 		toggle := "Collapse"
 		if m.view.Collapsed[id] {
 			toggle = "Expand"
 		}
-		items = []menuItem{rename, {label: "Close group", run: act("close_workspace")}, {label: "New worktree", run: act("new_worktree")},
-			{label: "Open worktree...", run: act("open_worktree")},
+		items = []menuItem{rename, {label: "Close group", run: act("close_workspace")}, {label: "New worktree", run: wt(newWorktreeCreate)},
+			{label: "Open worktree...", run: wt(newWorktreeOpen)},
 			{label: toggle, run: func() tea.Cmd { m.view.Collapsed[id] = !m.view.Collapsed[id]; m.view.save(); return nil }}}
 	default:
-		items = []menuItem{rename, closeIt, {label: "New worktree", run: act("new_worktree")}, {label: "Open worktree...", run: act("open_worktree")}}
+		items = []menuItem{rename, closeIt, {label: "New worktree", run: wt(newWorktreeCreate)}, {label: "Open worktree...", run: wt(newWorktreeOpen)}}
 	}
 	m.openMenu(x, y, append(items, m.pluginMenu("workspace")...))
 }

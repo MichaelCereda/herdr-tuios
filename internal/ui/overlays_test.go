@@ -51,3 +51,18 @@ func TestWordWrap(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// Same cases as herdr's worktree.rs tests.
+func TestWorktreeNames(t *testing.T) {
+	if g := generatedBranch(0); g != "worktree/brave-river-0000" {
+		t.Fatal(g)
+	}
+	if g := generatedBranch(9); g != "worktree/calm-cloud-0009" {
+		t.Fatal(g)
+	}
+	for in, want := range map[string]string{"worktree/brave-river": "worktree-brave-river", "issue/137 Worktree Spaces": "issue-137-worktree-spaces", "///": "worktree"} {
+		if got := branchPathSlug(in); got != want {
+			t.Fatalf("%q: %q", in, got)
+		}
+	}
+}

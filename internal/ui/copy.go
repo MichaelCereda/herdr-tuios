@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 
@@ -36,7 +37,7 @@ func (m *Model) enterCopy() {
 	if p == nil {
 		return
 	}
-	hist := p.HistoryText()
+	hist := p.HistoryGrid()
 	cs := &copyState{p: p, node: n.ID}
 	for _, l := range hist {
 		cs.lines = append(cs.lines, []rune(strings.TrimRight(l, " ")))
@@ -69,7 +70,7 @@ func (c *copyState) line() []rune {
 
 func (c *copyState) clamp() {
 	c.cy = min(max(c.cy, 0), max(len(c.lines)-1, 0))
-	c.cx = min(max(c.cx, 0), max(len(c.line())-1, 0))
+	c.cx = min(max(c.cx, 0), max(c.cols-1, 0)) // herdr: the cursor moves on the grid, past the text too
 	if c.cy < c.top {
 		c.top = c.cy
 	}
@@ -168,6 +169,47 @@ func (c *copyState) wordBack(big bool) {
 }
 
 // search finds q from the cursor; smart case.
+// matchStatus is herdr's " current/total" after "n/N repeat": "" with no
+// search, " 0/0" when nothing matched.
+func (c *copyState) matchStatus() string {
+	q := c.lastQuery
+	if q == "" {
+		return ""
+	}
+	total, cur := 0, -1
+	for y := range c.lines {
+		for _, x := range c.matchesOn(y) {
+			if y == c.cy && x == c.cx {
+				cur = total
+			}
+			total++
+		}
+	}
+	if cur < 0 {
+		return " 0/" + fmt.Sprint(total)
+	}
+	return fmt.Sprintf(" %d/%d", cur+1, total)
+}
+
+// matchesOn is where the last search query starts on line y (smart case).
+func (c *copyState) matchesOn(y int) []int {
+	q := c.lastQuery
+	if q == "" || y < 0 || y >= len(c.lines) {
+		return nil
+	}
+	s, qr := c.lines[y], []rune(q)
+	if strings.ToLower(q) == q {
+		s = []rune(strings.ToLower(string(s)))
+	}
+	var out []int
+	for x := 0; x+len(qr) <= len(s); x++ {
+		if string(s[x:x+len(qr)]) == q {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func (c *copyState) search(q string, back bool) bool {
 	if q == "" {
 		return false
@@ -248,7 +290,7 @@ func (c *copyState) text() string {
 		if a > b {
 			a = b
 		}
-		out = append(out, string(l[a:b]))
+		out = append(out, strings.ReplaceAll(string(l[a:b]), string(pane.WideTail), ""))
 	}
 	return strings.Join(out, "\n")
 }
@@ -279,8 +321,13 @@ func (m *Model) copyKey(msg tea.KeyPressMsg) tea.Cmd {
 	page := max(c.rows-1, 1)
 	switch k {
 	case "q", "esc", "ctrl+c":
-		if c.anchor != nil && k == "esc" {
-			c.anchor = nil
+		if k == "esc" && (c.anchor != nil || c.lastQuery != "") { // herdr: esc clears first
+			if c.lastQuery != "" { // and a search's view goes back to the bottom
+				c.top = max(len(c.lines)-c.rows, 0)
+				c.cy = min(max(c.cy, c.top), c.top+c.rows-1) // the cursor stays in view, same column
+				c.p.Scroll(-c.p.ScrollOffset())
+			}
+			c.anchor, c.lastQuery = nil, ""
 			return nil
 		}
 		m.exitCopy()
@@ -357,7 +404,7 @@ func (m *Model) copyKey(msg tea.KeyPressMsg) tea.Cmd {
 	case "y", "enter":
 		txt := c.text()
 		if txt == "" {
-			txt = string(c.line())
+			txt = strings.ReplaceAll(string(c.line()), string(pane.WideTail), "")
 		}
 		m.exitCopy()
 		m.flash("copied")
@@ -402,6 +449,7 @@ func (m *Model) drawCopy(buf uv.Screen) *tea.Cursor {
 			if bg.Fg != nil {
 				cc.Style.Fg = bg.Fg
 			}
+			cc.Style.Attrs |= bg.Attrs
 			buf.SetCell(r.X+x, r.Y+y, &cc)
 		}
 	}
@@ -419,16 +467,19 @@ func (m *Model) drawCopy(buf uv.Screen) *tea.Cursor {
 			}
 		}
 	}
-	paint(c.cx, c.cy-c.top, uv.Style{Fg: th.PanelBg, Bg: th.Accent})
-	if c.searching {
-		y := r.Y + r.H - 1
-		fill(buf, uv.Rect(r.X, y, r.W, 1), th.SidebarBg)
-		lead := "/"
-		if c.backward {
-			lead = "?"
+	// herdr: matches on surface1, the current one like the cursor.
+	n := len([]rune(c.lastQuery))
+	for y := c.top; y < c.top+r.H; y++ {
+		for _, x := range c.matchesOn(y) {
+			st := uv.Style{Fg: th.Text, Bg: th.Surface1}
+			if y == c.cy && x == c.cx {
+				st = uv.Style{Fg: th.PanelBg, Bg: th.Accent, Attrs: uv.AttrBold}
+			}
+			for k := 0; k < n; k++ {
+				paint(x+k, y-c.top, st)
+			}
 		}
-		text(buf, r.X, y, 1, lead, uv.Style{Fg: th.Accent, Bg: th.SidebarBg})
-		c.query.draw(buf, r.X+1, y, r.W-1, uv.Style{Fg: th.Text, Bg: th.SidebarBg}, th.Accent)
 	}
+	paint(c.cx, c.cy-c.top, uv.Style{Fg: th.PanelBg, Bg: th.Accent, Attrs: uv.AttrBold})
 	return nil
 }

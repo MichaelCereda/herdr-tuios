@@ -646,11 +646,8 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 			continue
 		}
 		cx, cy, ok := p.Draw(buf, uv.Rect(inner.X, inner.Y, inner.W, inner.H))
-		if off := p.ScrollOffset(); off > 0 {
-			textRight(buf, inner.X+inner.W, inner.Y, inner.W, fmt.Sprintf(" ↑%d ", off), uv.Style{Fg: th.PanelBg, Bg: th.Yellow})
-		}
 		if g.gutters[id] {
-			scrollbar(buf, inner.X+inner.W, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
+			scrollbar(buf, inner.X+inner.W, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0}, uv.Style{Fg: th.Overlay1})
 		}
 		if m.sel != nil && m.sel.node == id {
 			m.drawSelection(buf, inner)
@@ -698,11 +695,11 @@ func herdrScrollbar(buf uv.Screen, x, y, h, maxOffset, offset int, track, thumb 
 }
 
 // scrollbar is the pane scrollbar on its frame.
-func scrollbar(buf uv.Screen, x, y, h, history, offset int, st uv.Style) {
-	if history == 0 || h < 3 {
+func scrollbar(buf uv.Screen, x, y, h, history, offset int, track, thumb uv.Style) {
+	if history == 0 || h < 1 {
 		return
 	}
-	herdrScrollbar(buf, x, y, h, history, offset, "▕", "▐", st, st)
+	herdrScrollbar(buf, x, y, h, history, offset, "▕", "▐", track, thumb)
 }
 
 func box(buf uv.Screen, r doc.Rect, st uv.Style) {
@@ -830,15 +827,47 @@ func (m *Model) drawModeBar(buf uv.Screen) {
 		segs = []seg{{" RESIZE ", ms}, {"  ", base}, {"h/l", key}, {" width  ", base}, {"j/k", key}, {" height  ", base}, {"esc", key}, {" done", base}}
 	case modeCopy:
 		c := m.copy
-		if c != nil && c.searching {
-			return // the copy search line draws itself
+		if c != nil && c.searching { // herdr: the search prompt takes the bar
+			fill(buf, uv.Rect(a.X, y, a.W, 1), th.PanelBg)
+			text(buf, a.X, y, a.W, " COPY ", ms)
+			marker := "/"
+			if c.backward {
+				marker = "?"
+			}
+			if a.W >= 8 {
+				text(buf, a.X+7, y, 1, marker, key)
+			}
+			footer := "  enter search  esc cancel"
+			fw := 0
+			if a.W >= 50 {
+				fw = len(footer)
+			}
+			fx, fwid := a.X+8, a.W-8-fw
+			text(buf, fx, y, fwid, c.query.String(), uv.Style{Fg: th.Text, Bg: th.PanelBg})
+			if cx := fx + ansi.StringWidth(string(c.query.r[:c.query.pos])); cx < fx+fwid {
+				cell := " "
+				if c.query.pos < len(c.query.r) {
+					cell = string(c.query.r[c.query.pos])
+				}
+				text(buf, cx, y, 1, cell, uv.Style{Fg: th.PanelBg, Bg: th.Text})
+			}
+			if fw > 0 {
+				text(buf, a.X+a.W-fw, y, fw, footer, base)
+			}
+			return
 		}
-		sel, exitK, exitL := "select", "q/esc", " exit"
-		if c != nil && c.anchor != nil {
-			sel, exitK, exitL = "selecting", "esc", " clear  q exit"
+		sel, exitK, exitL, status := "select", "q/esc", " exit", ""
+		if c != nil {
+			status = c.matchStatus()
+			if c.anchor != nil || c.lastQuery != "" {
+				exitK, exitL = "esc", " clear  q exit"
+			}
+			if c.anchor != nil {
+				sel = "selecting"
+			}
 		}
 		segs = []seg{{" COPY ", ms}, {" ", base}, {"h/j/k/l w/b/e { }", key}, {" move  ", base}, {"/ ?", key}, {" search  ", base},
-			{"n/N", key}, {" repeat  ", base}, {"v/space", key}, {" " + sel + "  ", base}, {"y/enter", key}, {" copy  ", base},
+			{"n/N", key}, {" repeat" + status + "  ", base}, {"v/space", key}, {" " + sel + "  ", base}, {"y/enter", key}, {" copy  ", base},
 			{exitK, key}, {exitL, base}}
 	}
 	fill(buf, uv.Rect(a.X, y, a.W, 1), th.PanelBg)

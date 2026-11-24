@@ -23,8 +23,15 @@ step() {
   name=$1; shift
   N=$((N+1)); f=$(printf '%02d' $N)
   echo "$name" > "$OUT/$f-name.txt"
-  shot ha "$@" > "$OUT/$f-herdr.txt"; shot hb "$@" > "$OUT/$f-tuios.txt"
-  if [ -n "$STYLED" ]; then shot ha -ansi > "$OUT/$f-herdr.ansi"; shot hb -ansi > "$OUT/$f-tuios.ansi"; fi
+  if [ -n "$STYLED" ]; then
+    # One attach per side: the styled screen is the one the keys produced.
+    for t in ha:herdr hb:tuios; do
+      go run "$ROOT/tools/hcshot" -ansi -w $W -h $H -wait 1200ms "${t%%:*}" "$@" > "$OUT/$f-${t#*:}.ansi"
+      python3 -I -c 'import re,sys; sys.stdout.write(re.sub(r"\x1b\[[0-9;:?]*[A-Za-z]", "", open(sys.argv[1], encoding="utf-8").read()))' "$OUT/$f-${t#*:}.ansi" > "$OUT/$f-${t#*:}.txt"
+    done
+  else
+    shot ha "$@" > "$OUT/$f-herdr.txt"; shot hb "$@" > "$OUT/$f-tuios.txt"
+  fi
   echo "captured $f $name"
 }
 step "start"
@@ -69,6 +76,24 @@ step "right-click a space" '<sleep300ms>' "$(printf '\033[<2;5;3M\033[<2;5;3m')"
 step "close space menu" '<esc>'
 step "click tab 1" '<sleep300ms>' "$(printf '\033[<0;30;1M\033[<0;30;1m')"
 step "click tab 2" "$(printf '\033[<0;38;1M\033[<0;38;1m')"
+step "close new tab prompt" '<esc>'
+step "right-click a tab" '<sleep300ms>' "$(printf '\033[<2;30;1M\033[<2;30;1m')"
+step "close tab menu" '<esc>'
+step "space menu, new worktree" '<sleep300ms>' "$(printf '\033[<2;5;3M\033[<2;5;3m')" '<sleep300ms>' '<down>' '<sleep200ms>' '<down>' '<sleep200ms>' '<enter>'
+step "type a worktree name" 'feat-x'
+step "cancel new worktree" '<esc>'
+step "space menu, open worktree" '<sleep300ms>' "$(printf '\033[<2;5;3M\033[<2;5;3m')" '<sleep300ms>' '<down>' '<sleep200ms>' '<down>' '<sleep200ms>' '<down>' '<sleep200ms>' '<enter>'
+step "cancel open worktree" '<esc>'
+step "pane menu, rename pane" '<sleep300ms>' "$(printf '\033[<2;60;10M\033[<2;60;10m')" '<sleep300ms>' '<enter>'
+step "cancel rename pane" '<esc>'
+step "copy mode search" '<sleep300ms>' '<c-b>' '[' '<sleep300ms>' / repo
+step "run copy search" '<enter>'
+step "leave copy search" '<esc>' '<sleep300ms>' q
+step "two matches on one line" '<sleep300ms>' 'clear; echo xx abcdef abc yy' '<enter>' '<sleep500ms>'
+step "copy search finds both" '<c-b>' '[' '<sleep300ms>' / abc '<sleep200ms>' '<enter>'
+step "next match (n)" n
+step "esc clears the search" '<esc>'
+step "q leaves copy mode" q
 
 hc kill ha >/dev/null; hc kill hb >/dev/null
 XDG_CONFIG_HOME="$DEV/uih" herdr --session ui server stop >/dev/null 2>&1 || true

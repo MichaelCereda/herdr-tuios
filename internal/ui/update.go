@@ -297,11 +297,11 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 			m.newSpace("", m.startDir)
 		}
 	case "new_worktree":
-		m.overlay = newWorktreeCreate(m)
+		m.overlay = newWorktreeCreate(m, "")
 	case "open_worktree":
-		m.overlay = newWorktreeOpen(m)
+		m.overlay = newWorktreeOpen(m, "")
 	case "remove_worktree":
-		m.overlay = newWorktreeRemove(m)
+		m.overlay = newWorktreeRemove(m, "")
 	case "rename_workspace":
 		if s != nil {
 			id := s.ID

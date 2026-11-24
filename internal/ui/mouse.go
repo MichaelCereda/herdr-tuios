@@ -141,7 +141,7 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 			for _, h := range g.tabHits {
 				if in(h, x, y) {
 					if mo.Button == tea.MouseRight {
-						m.tabMenu(x, y+1, h.id)
+						m.tabMenu(x, y, h.id)
 					} else if mo.Button == tea.MouseMiddle {
 						m.switchTab(h.id)
 						return m.action("close_tab", 0)
@@ -180,8 +180,8 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		p := m.panes[n.Terminal]
 		px, py := x-r.X, y-r.Y
-		if isClick && (m.focusedNode() == nil || m.focusedNode().ID != id) {
-			m.setFocus(t.ID, id)
+		if isClick && mo.Button != tea.MouseRight && (m.focusedNode() == nil || m.focusedNode().ID != id) {
+			m.setFocus(t.ID, id) // herdr: a right-click leaves focus alone (its menu can swap with the focused pane)
 		}
 		if isClick && mo.Button == tea.MouseRight && (p == nil || !p.WantsMouse() || mo.Mod&tea.ModShift != 0 || !m.rightClickPassthrough(n.Terminal, mo.Mod)) {
 			m.paneMenu(x, y, id)

@@ -117,12 +117,14 @@ herdr-tuios api call workspace.list
 
 `tools/parity/` runs both programs on fresh, isolated state and compares:
 
-- **Screens**: `ui_compare.sh` types the same 42 keystroke and mouse steps
+- **Screens**: `ui_compare.sh` types the same 60 keystroke and mouse steps
   into herdr 0.9.5 and herdr-tuios (splits, tabs, workspaces, help and its
-  search, go to and its filters, settings, navigate/resize/copy modes, rename,
-  close, pane/space/global menus, tab clicks). At 60x20 (herdr's mobile
-  layout), 96x24 and 140x40 every screen line and every visible cell's
-  colour is identical (`ui_diff.py`, `style_diff.py`).
+  search, go to and its filters, settings, navigate/resize/copy modes, copy
+  search with match highlights, rename, close, pane/space/tab/global menus,
+  new/open worktree dialogs, tab clicks). At 60x20 (herdr's mobile layout),
+  96x24 and 140x40 every screen line and every visible cell's colour is
+  identical (`ui_diff.py`, `style_diff.py`), apart from the random branch
+  name herdr suggests in the new-worktree dialog.
 - **API**: `compare.py` sends 66 socket API steps to both; outcome, result
   type and fields match on all 66, with herdr's CLI or herdr-tuios's.
 - **CLI**: `record.py` / `diff_requests.py`: herdr-tuios's CLI sends the same

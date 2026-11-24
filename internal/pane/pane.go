@@ -366,13 +366,23 @@ func (p *Pane) Text() []string {
 }
 
 // HistoryText returns all scrollback plus the screen as text lines.
-func (p *Pane) HistoryText() []string {
+func (p *Pane) HistoryText() []string { return p.history(false) }
+
+// HistoryGrid is HistoryText with a WideTail rune for the second cell of a
+// wide character, so rune n of a line is column n.
+// ponytail: a cluster with combining marks still shifts columns; fine for copy mode.
+func (p *Pane) HistoryGrid() []string { return p.history(true) }
+
+// WideTail marks the cell a wide character spills into (HistoryGrid).
+const WideTail = '\x00'
+
+func (p *Pane) history(grid bool) []string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var out []string
 	sb := p.term.ScrollbackLen()
 	for i := 0; i < sb; i++ {
-		out = append(out, lineText(p.term.ScrollbackLine(i)))
+		out = append(out, lineText(p.term.ScrollbackLine(i), grid))
 	}
 	for y := 0; y < p.rows; y++ {
 		var b []byte
@@ -381,6 +391,8 @@ func (p *Pane) HistoryText() []string {
 				b = append(b, c.Content...)
 			} else if c == nil || c.Width != 0 {
 				b = append(b, ' ')
+			} else if grid {
+				b = append(b, WideTail)
 			}
 		}
 		out = append(out, string(b))
@@ -388,13 +400,15 @@ func (p *Pane) HistoryText() []string {
 	return out
 }
 
-func lineText(l uv.Line) string {
+func lineText(l uv.Line, grid bool) string {
 	var b []byte
 	for _, c := range l {
 		if c.Content != "" {
 			b = append(b, c.Content...)
 		} else if c.Width != 0 {
 			b = append(b, ' ')
+		} else if grid {
+			b = append(b, WideTail)
 		}
 	}
 	return string(b)
