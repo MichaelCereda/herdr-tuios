@@ -42,9 +42,10 @@ type Config struct {
 		Extra      map[string]string `toml:"-"`
 	} `toml:"theme"`
 	Terminal struct {
-		DefaultShell string `toml:"default_shell"`
-		ShellMode    string `toml:"shell_mode"`
-		NewCwd       string `toml:"new_cwd"`
+		DefaultShell  string `toml:"default_shell"`
+		ShellMode     string `toml:"shell_mode"`
+		NewCwd        string `toml:"new_cwd"`
+		KittyGraphics *bool  `toml:"kitty_graphics"`
 	} `toml:"terminal"`
 	Keys      map[string]any `toml:"keys"`
 	Worktrees struct {

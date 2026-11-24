@@ -111,7 +111,7 @@ herdr-tuios api call workspace.list
 | plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
 | CLI / socket API | the common subset, herdr's names |
 | sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
-| not (yet) | kitty graphics passthrough to the outer terminal |
+| kitty graphics (`[terminal] kitty_graphics`) | yes, as Unicode placeholders: images are re-registered in the outer terminal (kitty, Ghostty, WezTerm) and scroll and clip with the text |
 
 ## Development
 

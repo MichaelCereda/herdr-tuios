@@ -56,6 +56,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash(msg.label + ": " + msg.err.Error())
 		}
+	case gfxMsg:
+		return m, takeGfx()
 	case detectMsg:
 		return m, m.onDetect(msg)
 	case detectAgainMsg:

@@ -3,6 +3,7 @@
 package pane
 
 import (
+	"bytes"
 	"encoding/json"
 	"sync"
 
@@ -32,6 +33,7 @@ type Pane struct {
 	onClip  func(content string) // OSC 52 set from the program
 	clips   []string             // queued during Write, delivered after unlock
 	hasData bool
+	kitty   *kittyState // kitty graphics, when the outer terminal has them
 }
 
 // Attach opens a stream to addr sized cols×rows. dirty is called (from
@@ -45,6 +47,7 @@ func Attach(c *hc.Client, addr string, cols, rows int, dirty func(), onClip func
 		// Runs inside term.Write, with p.mu held: only queue.
 		ClipboardSet: func(_, content string) { p.clips = append(p.clips, content) },
 	})
+	p.setupKitty()
 	s, _, err := c.Attach(addr, cols, rows, 2000, nil)
 	if err != nil {
 		p.term.Close()
@@ -65,7 +68,13 @@ func (p *Pane) pump() {
 			p.hasData = true
 			clips := p.clips
 			p.clips = nil
+			gfx := p.takeKitty()
 			p.mu.Unlock()
+			if len(gfx) > 0 {
+				if g := graphics.Load(); g != nil && g.Out != nil {
+					g.Out(bytes.Join(gfx, nil))
+				}
+			}
 			if p.onClip != nil {
 				for _, c := range clips {
 					p.onClip(c)
@@ -116,6 +125,7 @@ func (p *Pane) Detach() {
 	p.mu.Lock()
 	p.term.Close()
 	p.mu.Unlock()
+	p.releaseKitty()
 }
 
 // Resize changes the pane's size; the core follows the last active viewer.
@@ -290,6 +300,9 @@ func (p *Pane) Draw(buf uv.Screen, r uv.Rectangle) (cx, cy int, ok bool) {
 				buf.SetCell(r.Min.X+x, r.Min.Y+y, &blank)
 				x++
 				continue
+			}
+			if pc, ok := placeholderCell(c); ok {
+				c = pc
 			}
 			buf.SetCell(r.Min.X+x, r.Min.Y+y, c)
 			x += max(c.Width, 1)

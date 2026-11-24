@@ -44,10 +44,17 @@ func main() {
 	h := flag.Int("h", 36, "rows")
 	wait := flag.Duration("wait", 1500*time.Millisecond, "pause before the shot")
 	ansi := flag.Bool("ansi", false, "keep colors")
+	kittyOn := flag.Bool("kitty", false, "act as a kitty-graphics terminal; report images received")
 	flag.Parse()
 	if flag.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "usage: hcshot <terminal> [keys...]")
 		os.Exit(2)
+	}
+	var uploads int
+	if *kittyOn {
+		pane.SetGraphics(&pane.Graphics{CellW: 10, CellH: 20, Out: func(b []byte) {
+			uploads += strings.Count(string(b), "\x1b_G")
+		}})
 	}
 	c, err := hc.Connect()
 	if err != nil {
@@ -78,5 +85,8 @@ func main() {
 	}
 	for _, l := range p.Text() {
 		fmt.Println(strings.TrimRight(l, " "))
+	}
+	if *kittyOn {
+		fmt.Printf("[kitty] graphics commands received: %d, image cells on screen: %d\n", uploads, strings.Count(strings.Join(p.Text(), ""), "\U0010EEEE"))
 	}
 }

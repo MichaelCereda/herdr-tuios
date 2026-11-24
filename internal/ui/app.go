@@ -116,6 +116,7 @@ func New(cfg *config.Config) (*Model, error) {
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
+	m.setupGraphics()
 	m.startDir, _ = os.Getwd()
 	if cfg.UI.SidebarStartCollapsed {
 		m.view.SidebarCollapsed = true

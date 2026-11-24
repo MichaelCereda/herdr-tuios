@@ -127,7 +127,13 @@ func (m *Model) sync() {
 	m.geo = g
 	// Attach what shows, detach what doesn't.
 	for addr, p := range m.panes {
-		if _, ok := visible[addr]; !ok || p.Closed() != "" {
+		_, shown := visible[addr]
+		if !shown && p.Closed() == "" && p.HasImages() {
+			if _, _, n := m.doc.FindTerminal(addr); n != nil {
+				continue // keep its pictures; it isn't resized while hidden
+			}
+		}
+		if !shown || p.Closed() != "" {
 			p.Detach()
 			delete(m.panes, addr)
 		}
