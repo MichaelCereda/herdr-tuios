@@ -36,6 +36,7 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "herdr-tuios: already inside Herdr (set HERDR_TUIOS_ALLOW_NESTED=1 to nest)")
 		return 1
 	}
+	ui.Version = version
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)

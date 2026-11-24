@@ -388,3 +388,11 @@ func (p *Pane) ScrollbackLen() int {
 	defer p.mu.Unlock()
 	return p.term.ScrollbackLen()
 }
+
+// ClearHistory drops the scrollback.
+func (p *Pane) ClearHistory() {
+	p.mu.Lock()
+	p.term.ClearScrollback()
+	p.scroll = 0
+	p.mu.Unlock()
+}

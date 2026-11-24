@@ -8,7 +8,7 @@ description = "Browse the focused pane's folder in a docked panel; opens files i
 id = "tree"
 title = "Files"
 place = "left"
-size = "30"
+size = 30
 key = "prefix+alt+e"
 command = ["sh", "./files.sh"]
 

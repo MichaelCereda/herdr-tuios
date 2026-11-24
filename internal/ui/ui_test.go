@@ -109,18 +109,18 @@ func TestSplitTabsClose(t *testing.T) {
 
 func TestCtlSplitAndList(t *testing.T) {
 	m := newTestModel(t)
-	res, _, err := m.ctl("pane.split", params{"direction": "down"})
+	r, _, err := m.api("pane.split", params{"direction": "down"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.(map[string]any)["pane_id"] == "" {
-		t.Fatal("no pane id")
+	if r["type"] != "pane_info" || r["pane"].(map[string]any)["pane_id"] == "" {
+		t.Fatalf("split: %v", r)
 	}
-	out, _, _ := m.ctl("pane.list", params{})
-	if n := len(out.(map[string]any)["panes"].([]any)); n != 2 {
+	out, _, _ := m.api("pane.list", params{})
+	if n := len(out["panes"].([]any)); n != 2 {
 		t.Fatalf("panes %d", n)
 	}
-	if _, _, err := m.ctl("action.invoke", params{"action": "new_tab"}); err != nil {
+	if _, _, err := m.api("action.invoke", params{"action": "new_tab"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(m.space().Tabs) != 2 {

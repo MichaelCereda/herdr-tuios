@@ -100,6 +100,10 @@ type Model struct {
 	seq           uint64                       // last applied event sequence number
 	meta          map[string]map[string]string // pane or space id → reported tokens
 	detected      map[string]*detected         // screen-read agent states
+	reported      map[string]*reportedAgent    // states reported over the API (herdr integrations)
+	agentView     *agentView                   // agent.view.set
+	titleOverride string                       // client.window_title.set
+	pendingEnv    map[string]string            // environment for the next terminal started
 }
 
 // New connects to the core and loads state.
@@ -112,7 +116,7 @@ func New(cfg *config.Config) (*Model, error) {
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
 		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
-		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, detected: map[string]*detected{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, detected: map[string]*detected{}, reported: map[string]*reportedAgent{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)

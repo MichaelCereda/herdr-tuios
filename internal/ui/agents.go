@@ -179,36 +179,44 @@ func readGit(folder string) string {
 	return strings.Join(parts, " ")
 }
 
-// Each folder's main checkout, when it is a linked worktree ("" otherwise).
+// Each folder's checkout: its repo's main folder and its own top folder
+// (both "" outside git), read in the background.
+type checkout struct{ main, top string }
+
 var mainCache = struct {
 	sync.Mutex
-	m map[string]*string
-}{m: map[string]*string{}}
+	m map[string]*checkout
+}{m: map[string]*checkout{}}
 
-func (m *Model) worktreeMain(folder string) string {
+func (m *Model) checkoutOf(folder string) checkout {
 	mainCache.Lock()
 	v, ok := mainCache.m[folder]
 	if !ok {
-		mainCache.m[folder] = new(string)
+		mainCache.m[folder] = &checkout{}
 	}
 	mainCache.Unlock()
 	if !ok {
 		go func() {
-			main, top, ok := repoOf(folder)
-			res := ""
-			if ok && main != top {
-				res = main
-			}
+			main, top, _ := repoOf(folder)
 			mainCache.Lock()
-			*mainCache.m[folder] = res
+			*mainCache.m[folder] = checkout{main, top}
 			mainCache.Unlock()
 			m.post(gitMsg{})
 		}()
-		return ""
+		return checkout{}
 	}
 	mainCache.Lock()
 	defer mainCache.Unlock()
 	return *v
+}
+
+// worktreeMain is the repo's main folder when folder is a linked worktree.
+func (m *Model) worktreeMain(folder string) string {
+	c := m.checkoutOf(folder)
+	if c.main != "" && c.main != c.top {
+		return c.main
+	}
+	return ""
 }
 
 type spaceRow struct {

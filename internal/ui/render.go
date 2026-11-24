@@ -680,6 +680,9 @@ func (m *Model) drawToasts(buf uv.Screen) {
 }
 
 func (m *Model) windowTitle() string {
+	if m.titleOverride != "" {
+		return m.titleOverride
+	}
 	tpl := "{hostname}: {workspace}"
 	if m.cfg.UI.WindowTitle != nil {
 		tpl = *m.cfg.UI.WindowTitle

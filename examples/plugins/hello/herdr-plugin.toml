@@ -24,8 +24,8 @@ command = ["sh", "-c", "echo \"$HERDR_PLUGIN_EVENT_JSON\" >> \"$HERDR_PLUGIN_STA
 id = "clock"
 title = "Clock"
 placement = "popup"
-width = "40"
-height = "8"
+width = 40
+height = 8
 command = ["sh", "-c", "while :; do clear; date; sleep 1; done"]
 
 [[link_handlers]]
@@ -40,7 +40,7 @@ action = "greet"
 id = "files"
 title = "Files"
 place = "right"
-size = "32"
+size = 32
 key = "prefix+alt+f"
 command = ["sh", "-c", "while :; do clear; ls -1p \"${HERDR_PLUGIN_ROOT}\"; sleep 2; done"]
 

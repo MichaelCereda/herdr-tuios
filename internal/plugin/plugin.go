@@ -147,6 +147,14 @@ func ReadManifest(root string) (*Manifest, error) {
 	if mf.ID == "" || mf.Name == "" {
 		return nil, fmt.Errorf("%s: id and name are required", root)
 	}
+	// As herdr: a size is a number of cells, or a string percentage.
+	for _, p := range append(append([]Entry{}, mf.Panes...), mf.Panels...) {
+		for _, v := range []any{p.Width, p.Height, p.Size} {
+			if s, ok := v.(string); ok && !strings.HasSuffix(strings.TrimSpace(s), "%") {
+				return nil, fmt.Errorf("%s: %q: string sizes must be percentages like \"80%%\"; use a number for cells", root, s)
+			}
+		}
+	}
 	return &mf, nil
 }
 

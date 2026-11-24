@@ -66,6 +66,9 @@ func (m *Model) stateOf(t *hc.Terminal) string {
 	if st := t.AgentState(); st != "" || t.Status != nil {
 		return st
 	}
+	if r := m.reported[t.Address]; r != nil && r.state != "" {
+		return r.state
+	}
 	if d := m.detected[t.Address]; d != nil {
 		return d.state
 	}
@@ -163,6 +166,7 @@ func (m *Model) onDetect(msg detectMsg) tea.Cmd {
 	}
 	d.state = next
 	if next != before {
+		m.publishStatus(msg.addr)
 		return m.notify(t, before, next)
 	}
 	return nil

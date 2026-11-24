@@ -56,6 +56,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash(msg.label + ": " + msg.err.Error())
 		}
+	case metaExpireMsg:
+		for k, v := range msg.vals {
+			if m.meta[msg.id][k] == v {
+				delete(m.meta[msg.id], k)
+			}
+		}
 	case gfxMsg:
 		return m, takeGfx()
 	case detectMsg:

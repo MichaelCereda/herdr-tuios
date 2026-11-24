@@ -37,6 +37,9 @@ func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd s
 			// Programs in panes can drive this app: `herdr-tuios pane split` etc.
 			"HERDR_TUIOS": "1", "HERDR_SOCKET_PATH": ControlSocket(), "HERDR_BIN_PATH": selfPath()},
 	}
+	for k, v := range m.pendingEnv { // workspace/tab/pane create --env
+		params["env"].(map[string]string)[k] = v
+	}
 	if machine != "" {
 		params["on"] = machine
 		delete(params["env"].(map[string]string), "HERDR_SOCKET_PATH") // that socket is here, not there
@@ -116,6 +119,19 @@ func (m *Model) newCwd(space *doc.Space) string {
 		}
 		return p
 	}
+}
+
+// newSpaceEnv and addPaneEnv start their terminal with extra environment.
+func (m *Model) newSpaceEnv(name, folder string, env map[string]string) {
+	m.pendingEnv = env
+	defer func() { m.pendingEnv = nil }()
+	m.newSpace(name, folder)
+}
+
+func (m *Model) addPaneEnv(spaceID, tabID, from, axis string, argv []string, cwd string, env map[string]string) string {
+	m.pendingEnv = env
+	defer func() { m.pendingEnv = nil }()
+	return m.addPane(spaceID, tabID, from, axis, argv, cwd)
 }
 
 func (m *Model) newSpace(name, folder string) {
@@ -344,9 +360,48 @@ func (m *Model) detach(addr string) {
 	}
 }
 
-// emit tells plugins hooked on a herdr event.
+// emit tells plugins hooked on a herdr event, and API subscribers.
 func (m *Model) emit(name string, data map[string]any) {
 	m.plugins.Event(name, data, m.pluginEnv(nil))
+	kind := strings.Replace(name, ".", "_", 1)
+	str := func(k string) string { s, _ := data[k].(string); return s }
+	switch name {
+	case "workspace.created":
+		if s := m.doc.Space(str("workspace_id")); s != nil {
+			m.publish(kind, "workspace", m.wsInfo(s))
+		}
+	case "tab.created":
+		if s, t := m.tabByID(str("tab_id")); t != nil {
+			m.publish(kind, "tab", m.tabInfo(s, t))
+		}
+	case "pane.created":
+		if s, t, n := m.doc.FindTerminal(str("pane_id")); n != nil {
+			m.publish(kind, "pane", m.paneInfo(s, t, n))
+		}
+	case "pane.agent_status_changed":
+		m.publishStatus(str("pane_id"))
+	case "tab.closed", "tab.focused":
+		ws := ""
+		if s, _ := m.tabByID(str("tab_id")); s != nil {
+			ws = s.ID
+		}
+		if ws == "" {
+			ws = m.view.Active
+		}
+		m.publish(kind, "tab_id", str("tab_id"), "workspace_id", ws)
+	case "pane.closed", "pane.focused", "pane.exited":
+		ws := m.view.Active
+		if s, _, n := m.doc.FindTerminal(str("pane_id")); n != nil {
+			ws = s.ID
+		}
+		m.publish(kind, "pane_id", str("pane_id"), "workspace_id", ws)
+	default:
+		var kv []any
+		for k, v := range data {
+			kv = append(kv, k, v)
+		}
+		m.publish(kind, kv...)
+	}
 }
 
 func (m *Model) renameSpace(id, name string) {
