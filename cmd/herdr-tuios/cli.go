@@ -142,6 +142,14 @@ func out(res json.RawMessage, err error) int {
 }
 
 func cli(args []string) int {
+	if id, method, params, ok := herdrRequest(args); ok {
+		if method == "agent.start" { // as herdr: check the pane first
+			if code := runQuiet("cli:agent:start:pane", "pane.get", map[string]any{"pane_id": params["pane_id"]}); code != 0 {
+				return code
+			}
+		}
+		return runHerdr(id, method, params)
+	}
 	noun := args[0]
 	f := parse(args[1:])
 	verb := f.arg(0)
@@ -184,138 +192,6 @@ func cli(args []string) int {
 			return out(call("action.list", nil))
 		case "invoke", "run":
 			return out(call("action.invoke", map[string]any{"action": f.arg(1)}))
-		}
-	case "workspace":
-		p := map[string]any{}
-		switch verb {
-		case "list":
-			return out(call("workspace.list", nil))
-		case "create":
-			p["cwd"], p["label"], p["machine"] = f.kv["cwd"], f.kv["label"], f.kv["machine"]
-			if p["cwd"] == "" {
-				p["cwd"], _ = os.Getwd()
-			}
-			f.focus(p)
-			return out(call("workspace.create", p))
-		case "get", "focus", "close":
-			return out(call("workspace."+verb, map[string]any{"workspace_id": f.arg(1)}))
-		case "rename":
-			return out(call("workspace.rename", map[string]any{"workspace_id": f.arg(1), "label": f.arg(2)}))
-		case "report-metadata":
-			toks := map[string]any{}
-			for _, t := range f.multi["token"] {
-				if k, v, ok := strings.Cut(t, "="); ok {
-					toks[k] = v
-				}
-			}
-			return out(call("workspace.report_metadata", map[string]any{"workspace_id": f.arg(1), "tokens": toks, "clear": f.multi["clear-token"]}))
-		}
-	case "tab":
-		switch verb {
-		case "list":
-			return out(call("tab.list", map[string]any{"workspace_id": f.kv["workspace"]}))
-		case "create":
-			p := map[string]any{"workspace_id": f.kv["workspace"], "cwd": f.kv["cwd"], "label": f.kv["label"]}
-			f.focus(p)
-			return out(call("tab.create", p))
-		case "get", "focus", "close":
-			return out(call("tab."+verb, map[string]any{"tab_id": f.arg(1)}))
-		case "rename":
-			return out(call("tab.rename", map[string]any{"tab_id": f.arg(1), "label": f.arg(2)}))
-		}
-	case "pane", "agent":
-		id := f.kv["pane"]
-		if id == "" {
-			id = f.arg(1)
-		}
-		if id == "" && !f.on["current"] {
-			// Inside a pane: the core tells each program its terminal.
-			id = os.Getenv("HERDR_PANE_ID")
-			if id == "" && os.Getenv("HERDR_TUIOS") == "1" {
-				id = os.Getenv("HC_TERMINAL_ID")
-			}
-		}
-		p := map[string]any{"pane_id": id, "pane": id}
-		switch verb {
-		case "list":
-			if noun == "agent" {
-				return out(call("agent.list", nil))
-			}
-			return out(call("pane.list", map[string]any{"workspace_id": f.kv["workspace"]}))
-		case "current", "get":
-			return out(call("pane."+verb, p))
-		case "split":
-			p["direction"], p["cwd"], p["command"] = f.kv["direction"], f.kv["cwd"], f.kv["command"]
-			if r, ok := f.kv["ratio"]; ok {
-				var x float64
-				fmt.Sscan(r, &x)
-				p["ratio"] = x
-			}
-			f.focus(p)
-			return out(call("pane.split", p))
-		case "focus":
-			p["direction"] = f.kv["direction"]
-			if noun == "agent" {
-				return out(call("agent.focus", p))
-			}
-			return out(call("pane.focus", p))
-		case "close":
-			return out(call("pane.close", p))
-		case "rename":
-			p["label"] = f.arg(2)
-			if f.on["clear"] {
-				p["label"] = ""
-			}
-			return out(call("pane.rename", p))
-		case "zoom":
-			p["on"], p["off"] = f.on["on"], f.on["off"]
-			return out(call("pane.zoom", p))
-		case "resize", "swap":
-			p["direction"] = f.kv["direction"]
-			if t := f.kv["target-pane"]; t != "" {
-				p["pane_id"], p["target_pane_id"] = f.kv["source-pane"], t
-			}
-			return out(call("pane."+verb, p))
-		case "read":
-			var lines int
-			fmt.Sscan(f.kv["lines"], &lines)
-			p["lines"] = lines
-			return out(call("pane.read", p))
-		case "send-text":
-			p["text"] = strings.Join(f.pos[2:], " ")
-			return out(call("pane.send_text", p))
-		case "send-keys":
-			var keys []any
-			for _, k := range f.pos[2:] {
-				keys = append(keys, k)
-			}
-			p["keys"] = keys
-			return out(call("pane.send_keys", p))
-		case "run":
-			p["command"] = strings.Join(f.pos[2:], " ")
-			return out(call("pane.run", p))
-		case "report-metadata":
-			toks := map[string]any{}
-			for _, t := range f.multi["token"] {
-				if k, v, ok := strings.Cut(t, "="); ok {
-					toks[k] = v
-				}
-			}
-			p["tokens"], p["clear"], p["source"] = toks, f.multi["clear-token"], f.kv["source"]
-			return out(call("pane.report_metadata", p))
-		case "prompt":
-			p["text"], p["wait"] = strings.Join(f.pos[2:], " "), f.on["wait"]
-			return out(call("agent.prompt", p))
-		case "wait":
-			return out(call("agent.wait", p))
-		}
-	case "notification":
-		if verb == "show" {
-			return out(call("notification.show", map[string]any{"title": f.arg(1), "body": f.kv["body"], "sound": f.kv["sound"]}))
-		}
-	case "server":
-		if verb == "reload-config" {
-			return out(call("server.reload_config", nil))
 		}
 	case "plugin":
 		return pluginCLI(f)

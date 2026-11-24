@@ -12,6 +12,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--herdr-env", action="append", default=[])
 ap.add_argument("--tuios-env", action="append", default=[])
 ap.add_argument("--herdr-args", default="")
+ap.add_argument("--tuios-cli", default="herdr", help="CLI for the herdr-tuios side (herdr's own by default)")
 ap.add_argument("--repo", required=True)
 ap.add_argument("--plugin", required=True)
 a = ap.parse_args()
@@ -26,14 +27,14 @@ def side_env(pairs):
 
 
 SIDES = {
-    "herdr": (side_env(a.herdr_env), a.herdr_args.split()),
-    "tuios": (side_env(a.tuios_env), []),
+    "herdr": (side_env(a.herdr_env), a.herdr_args.split(), "herdr"),
+    "tuios": (side_env(a.tuios_env), [], a.tuios_cli),
 }
 
 
 def run(side, args):
-    env, pre = SIDES[side]
-    p = subprocess.run(["herdr", *pre, *args], env=env, capture_output=True, text=True, timeout=60)
+    env, pre, cli = SIDES[side]
+    p = subprocess.run([cli, *pre, *args], env=env, capture_output=True, text=True, timeout=60)
     out = p.stdout.strip().splitlines()
     doc = None
     for line in reversed(out):

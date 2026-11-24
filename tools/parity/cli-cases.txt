@@ -1,0 +1,93 @@
+workspace list
+workspace create --cwd /tmp/x --label api --no-focus
+workspace create --cwd /tmp/x --env A=1 --focus
+workspace get w1
+workspace focus w1
+workspace rename w1 newname
+workspace close w1
+workspace close w1 --group
+workspace report-metadata w1 --source s --token k=v --clear-token old --ttl-ms 500
+tab list
+tab list --workspace w1
+tab create --workspace w1 --cwd /tmp/x --label t --no-focus
+tab get w1:t1
+tab focus w1:t1
+tab rename w1:t1 lbl
+tab close w1:t1
+pane list
+pane list --workspace w1
+pane current
+pane current --pane w1:p1
+pane get w1:p1
+pane layout --pane w1:p1
+pane process-info --pane w1:p1
+pane neighbor --direction left --pane w1:p1
+pane edges --pane w1:p1
+pane focus --direction up --pane w1:p1
+pane resize --direction right --amount 0.2 --pane w1:p1
+pane zoom w1:p1 --on
+pane zoom w1:p1 --off
+pane zoom w1:p1
+pane rename w1:p1 lbl
+pane rename w1:p1 --clear
+pane input w1:p1 --right-click pane
+pane split w1:p1 --direction right --ratio 0.3 --cwd /tmp/x --env A=1 --no-focus
+pane split --direction down
+pane swap --direction left --pane w1:p1
+pane swap --source-pane w1:p1 --target-pane w1:p2
+pane move w1:p1 --new-tab --workspace w1 --label m --no-focus
+pane move w1:p1 --new-workspace --label nw --tab-label t
+pane move w1:p1 --tab w1:t2 --split down --target-pane w1:p3 --ratio 0.4
+pane close w1:p1
+pane read w1:p1
+pane read w1:p1 --source recent --lines 20
+pane read w1:p1 --source visible --ansi
+pane send-text w1:p1 hello world
+pane send-keys w1:p1 Enter ctrl+c
+pane run w1:p1 make test
+pane wait-output w1:p1 --match done --source recent --lines 50 --timeout 1000
+pane wait-output w1:p1 --regex ^ok --timeout 1000
+pane report-agent w1:p1 --source s --agent claude --state working --message hi
+pane report-agent-session w1:p1 --source s --agent claude --agent-session-id abc
+pane release-agent w1:p1 --source s --agent claude
+pane report-metadata w1:p1 --source s --token a=b --title T
+agent list
+agent get w1:p1
+agent read w1:p1 --lines 5
+agent send-keys w1:p1 Enter
+agent prompt w1:p1 "do it"
+agent prompt w1:p1 "do it" --wait --until idle --timeout 1000
+agent wait w1:p1 --until blocked --until done --timeout 1000
+agent rename w1:p1 bob
+agent rename w1:p1 --clear
+agent focus w1:p1
+agent explain w1:p1
+agent start bob --kind claude --pane w1:p1 -- --model opus
+notification show hello --body b --sound done --position top-left
+worktree list --workspace w1
+worktree create --workspace w1 --branch b --base main --path /tmp/wt --label l --no-focus
+worktree open --workspace w1 --branch b
+worktree remove --workspace w1 --force
+plugin list
+plugin action list --plugin p
+plugin action invoke act --plugin p
+plugin log list --plugin p --limit 5
+plugin pane open --plugin p --entrypoint e --placement popup --width 50% --height 10
+plugin pane focus w1:p1
+plugin pane close w1:p1
+plugin enable p
+plugin disable p
+plugin unlink p
+server reload-config
+server agent-manifests
+server reload-agent-manifests
+server stop
+terminal title set hi
+terminal title clear
+integration status
+plugin link /tmp/plug
+plugin link /tmp/plug --disabled
+worktree create --workspace w1 --branch b
+workspace create
+tab create
+pane read w1:p1 --source detection --format ansi

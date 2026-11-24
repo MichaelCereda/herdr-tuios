@@ -1,0 +1,784 @@
+{
+ "agent explain w1:p1": {
+  "id": "cli:agent:explain",
+  "method": "agent.explain",
+  "params": {
+   "target": "w1:p1"
+  }
+ },
+ "agent focus w1:p1": {
+  "id": "cli:agent:focus",
+  "method": "agent.focus",
+  "params": {
+   "target": "w1:p1"
+  }
+ },
+ "agent get w1:p1": {
+  "id": "cli:agent:get",
+  "method": "agent.get",
+  "params": {
+   "target": "w1:p1"
+  }
+ },
+ "agent list": {
+  "id": "cli:agent:list",
+  "method": "agent.list",
+  "params": {}
+ },
+ "agent prompt w1:p1 \"do it\"": {
+  "id": "cli:agent:prompt",
+  "method": "agent.prompt",
+  "params": {
+   "target": "w1:p1",
+   "text": "do it"
+  }
+ },
+ "agent prompt w1:p1 \"do it\" --wait --until idle --timeout 1000": {
+  "id": "cli:agent:prompt",
+  "method": "agent.prompt",
+  "params": {
+   "target": "w1:p1",
+   "text": "do it",
+   "wait": {
+    "timeout_ms": 1000,
+    "until": [
+     "idle"
+    ]
+   }
+  }
+ },
+ "agent read w1:p1 --lines 5": {
+  "id": "cli:agent:read",
+  "method": "agent.read",
+  "params": {
+   "format": "text",
+   "lines": 5,
+   "source": "recent",
+   "strip_ansi": true,
+   "target": "w1:p1"
+  }
+ },
+ "agent rename w1:p1 --clear": {
+  "id": "cli:agent:rename",
+  "method": "agent.rename",
+  "params": {
+   "target": "w1:p1"
+  }
+ },
+ "agent rename w1:p1 bob": {
+  "id": "cli:agent:rename",
+  "method": "agent.rename",
+  "params": {
+   "name": "bob",
+   "target": "w1:p1"
+  }
+ },
+ "agent send-keys w1:p1 Enter": {
+  "id": "cli:agent:send-keys",
+  "method": "agent.send_keys",
+  "params": {
+   "keys": [
+    "Enter"
+   ],
+   "target": "w1:p1"
+  }
+ },
+ "agent start bob --kind claude --pane w1:p1 -- --model opus": {
+  "id": "cli:agent:start:pane",
+  "method": "pane.get",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "agent wait w1:p1 --until blocked --until done --timeout 1000": {
+  "id": "cli:agent:wait",
+  "method": "agent.wait",
+  "params": {
+   "target": "w1:p1",
+   "timeout_ms": 1000,
+   "until": [
+    "blocked",
+    "done"
+   ]
+  }
+ },
+ "integration status": null,
+ "notification show hello --body b --sound done --position top-left": {
+  "id": "cli:notification:show",
+  "method": "notification.show",
+  "params": {
+   "body": "b",
+   "position": "top-left",
+   "sound": "done",
+   "title": "hello"
+  }
+ },
+ "pane close w1:p1": {
+  "id": "cli:pane:close",
+  "method": "pane.close",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane current": {
+  "id": "cli:pane:current",
+  "method": "pane.current",
+  "params": {}
+ },
+ "pane current --pane w1:p1": {
+  "id": "cli:pane:current",
+  "method": "pane.current",
+  "params": {
+   "caller_pane_id": "w1:p1"
+  }
+ },
+ "pane edges --pane w1:p1": {
+  "id": "cli:pane:edges",
+  "method": "pane.edges",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane focus --direction up --pane w1:p1": {
+  "id": "cli:pane:focus",
+  "method": "pane.focus_direction",
+  "params": {
+   "direction": "up",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane get w1:p1": {
+  "id": "cli:pane:get",
+  "method": "pane.get",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane input w1:p1 --right-click pane": {
+  "id": "cli:pane:input:set",
+  "method": "pane.input.set",
+  "params": {
+   "pane_id": "w1:p1",
+   "right_click": "pane"
+  }
+ },
+ "pane layout --pane w1:p1": {
+  "id": "cli:pane:layout",
+  "method": "pane.layout",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane list": {
+  "id": "cli:pane:list",
+  "method": "pane.list",
+  "params": {}
+ },
+ "pane list --workspace w1": {
+  "id": "cli:pane:list",
+  "method": "pane.list",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "pane move w1:p1 --new-tab --workspace w1 --label m --no-focus": {
+  "id": "cli:pane:move",
+  "method": "pane.move",
+  "params": {
+   "destination": {
+    "label": "m",
+    "type": "new_tab",
+    "workspace_id": "w1"
+   },
+   "focus": false,
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane move w1:p1 --new-workspace --label nw --tab-label t": {
+  "id": "cli:pane:move",
+  "method": "pane.move",
+  "params": {
+   "destination": {
+    "label": "nw",
+    "tab_label": "t",
+    "type": "new_workspace"
+   },
+   "focus": true,
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane move w1:p1 --tab w1:t2 --split down --target-pane w1:p3 --ratio 0.4": {
+  "id": "cli:pane:move",
+  "method": "pane.move",
+  "params": {
+   "destination": {
+    "ratio": 0.4,
+    "split": "down",
+    "tab_id": "w1:t2",
+    "target_pane_id": "w1:p3",
+    "type": "tab"
+   },
+   "focus": true,
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane neighbor --direction left --pane w1:p1": {
+  "id": "cli:pane:neighbor",
+  "method": "pane.neighbor",
+  "params": {
+   "direction": "left",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane process-info --pane w1:p1": {
+  "id": "cli:pane:process_info",
+  "method": "pane.process_info",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane read w1:p1": {
+  "id": "cli:pane:read",
+  "method": "pane.read",
+  "params": {
+   "format": "text",
+   "pane_id": "w1:p1",
+   "source": "recent",
+   "strip_ansi": true
+  }
+ },
+ "pane read w1:p1 --source detection --format ansi": {
+  "id": "cli:pane:read",
+  "method": "pane.read",
+  "params": {
+   "format": "ansi",
+   "pane_id": "w1:p1",
+   "source": "detection",
+   "strip_ansi": true
+  }
+ },
+ "pane read w1:p1 --source recent --lines 20": {
+  "id": "cli:pane:read",
+  "method": "pane.read",
+  "params": {
+   "format": "text",
+   "lines": 20,
+   "pane_id": "w1:p1",
+   "source": "recent",
+   "strip_ansi": true
+  }
+ },
+ "pane read w1:p1 --source visible --ansi": {
+  "id": "cli:pane:read",
+  "method": "pane.read",
+  "params": {
+   "format": "ansi",
+   "pane_id": "w1:p1",
+   "source": "visible",
+   "strip_ansi": true
+  }
+ },
+ "pane release-agent w1:p1 --source s --agent claude": {
+  "id": "cli:request",
+  "method": "pane.release_agent",
+  "params": {
+   "agent": "claude",
+   "pane_id": "w1:p1",
+   "source": "s"
+  }
+ },
+ "pane rename w1:p1 --clear": {
+  "id": "cli:pane:rename",
+  "method": "pane.rename",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane rename w1:p1 lbl": {
+  "id": "cli:pane:rename",
+  "method": "pane.rename",
+  "params": {
+   "label": "lbl",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane report-agent w1:p1 --source s --agent claude --state working --message hi": {
+  "id": "cli:request",
+  "method": "pane.report_agent",
+  "params": {
+   "agent": "claude",
+   "message": "hi",
+   "pane_id": "w1:p1",
+   "source": "s",
+   "state": "working"
+  }
+ },
+ "pane report-agent-session w1:p1 --source s --agent claude --agent-session-id abc": {
+  "id": "cli:request",
+  "method": "pane.report_agent_session",
+  "params": {
+   "agent": "claude",
+   "agent_session_id": "abc",
+   "pane_id": "w1:p1",
+   "source": "s"
+  }
+ },
+ "pane report-metadata w1:p1 --source s --token a=b --title T": {
+  "id": "cli:request",
+  "method": "pane.report_metadata",
+  "params": {
+   "clear_display_agent": false,
+   "clear_state_labels": false,
+   "clear_title": false,
+   "pane_id": "w1:p1",
+   "source": "s",
+   "title": "T",
+   "tokens": {
+    "a": "b"
+   }
+  }
+ },
+ "pane resize --direction right --amount 0.2 --pane w1:p1": {
+  "id": "cli:pane:resize",
+  "method": "pane.resize",
+  "params": {
+   "amount": 0.2,
+   "direction": "right",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane run w1:p1 make test": {
+  "id": "cli:request",
+  "method": "pane.send_input",
+  "params": {
+   "keys": [
+    "Enter"
+   ],
+   "pane_id": "w1:p1",
+   "text": "make test"
+  }
+ },
+ "pane send-keys w1:p1 Enter ctrl+c": {
+  "id": "cli:request",
+  "method": "pane.send_keys",
+  "params": {
+   "keys": [
+    "Enter",
+    "ctrl+c"
+   ],
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane send-text w1:p1 hello world": {
+  "id": "cli:request",
+  "method": "pane.send_text",
+  "params": {
+   "pane_id": "w1:p1",
+   "text": "hello world"
+  }
+ },
+ "pane split --direction down": {
+  "id": "cli:pane:split",
+  "method": "pane.split",
+  "params": {
+   "direction": "down",
+   "focus": false,
+   "right_click": "herdr"
+  }
+ },
+ "pane split w1:p1 --direction right --ratio 0.3 --cwd /tmp/x --env A=1 --no-focus": {
+  "id": "cli:pane:split",
+  "method": "pane.split",
+  "params": {
+   "cwd": "/tmp/x",
+   "direction": "right",
+   "env": {
+    "A": "1"
+   },
+   "focus": false,
+   "ratio": 0.3,
+   "right_click": "herdr",
+   "target_pane_id": "w1:p1"
+  }
+ },
+ "pane swap --direction left --pane w1:p1": {
+  "id": "cli:pane:swap",
+  "method": "pane.swap",
+  "params": {
+   "direction": "left",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane swap --source-pane w1:p1 --target-pane w1:p2": {
+  "id": "cli:pane:swap",
+  "method": "pane.swap",
+  "params": {
+   "source_pane_id": "w1:p1",
+   "target_pane_id": "w1:p2"
+  }
+ },
+ "pane wait-output w1:p1 --match done --source recent --lines 50 --timeout 1000": {
+  "id": "cli:pane:wait-output",
+  "method": "pane.wait_for_output",
+  "params": {
+   "lines": 50,
+   "match": {
+    "type": "substring",
+    "value": "done"
+   },
+   "pane_id": "w1:p1",
+   "source": "recent",
+   "strip_ansi": true,
+   "timeout_ms": 1000
+  }
+ },
+ "pane wait-output w1:p1 --regex ^ok --timeout 1000": {
+  "id": "cli:pane:wait-output",
+  "method": "pane.wait_for_output",
+  "params": {
+   "match": {
+    "type": "regex",
+    "value": "^ok"
+   },
+   "pane_id": "w1:p1",
+   "source": "recent",
+   "strip_ansi": true,
+   "timeout_ms": 1000
+  }
+ },
+ "pane zoom w1:p1": {
+  "id": "cli:pane:zoom",
+  "method": "pane.zoom",
+  "params": {
+   "mode": "toggle",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane zoom w1:p1 --off": {
+  "id": "cli:pane:zoom",
+  "method": "pane.zoom",
+  "params": {
+   "mode": "off",
+   "pane_id": "w1:p1"
+  }
+ },
+ "pane zoom w1:p1 --on": {
+  "id": "cli:pane:zoom",
+  "method": "pane.zoom",
+  "params": {
+   "mode": "on",
+   "pane_id": "w1:p1"
+  }
+ },
+ "plugin action invoke act --plugin p": {
+  "id": "cli:plugin",
+  "method": "plugin.action.invoke",
+  "params": {
+   "action_id": "act",
+   "context": {
+    "invocation_source": "cli"
+   },
+   "plugin_id": "p"
+  }
+ },
+ "plugin action list --plugin p": {
+  "id": "cli:plugin",
+  "method": "plugin.action.list",
+  "params": {
+   "plugin_id": "p"
+  }
+ },
+ "plugin disable p": {
+  "id": "cli:plugin",
+  "method": "plugin.disable",
+  "params": {
+   "plugin_id": "p"
+  }
+ },
+ "plugin enable p": {
+  "id": "cli:plugin",
+  "method": "plugin.enable",
+  "params": {
+   "plugin_id": "p"
+  }
+ },
+ "plugin link /tmp/plug": {
+  "id": "cli:plugin",
+  "method": "plugin.link",
+  "params": {
+   "enabled": true,
+   "path": "/tmp/plug"
+  }
+ },
+ "plugin link /tmp/plug --disabled": {
+  "id": "cli:plugin",
+  "method": "plugin.link",
+  "params": {
+   "enabled": false,
+   "path": "/tmp/plug"
+  }
+ },
+ "plugin list": {
+  "id": "cli:plugin",
+  "method": "plugin.list",
+  "params": {}
+ },
+ "plugin log list --plugin p --limit 5": {
+  "id": "cli:plugin",
+  "method": "plugin.log.list",
+  "params": {
+   "limit": 5,
+   "plugin_id": "p"
+  }
+ },
+ "plugin pane close w1:p1": {
+  "id": "cli:plugin",
+  "method": "plugin.pane.close",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "plugin pane focus w1:p1": {
+  "id": "cli:plugin",
+  "method": "plugin.pane.focus",
+  "params": {
+   "pane_id": "w1:p1"
+  }
+ },
+ "plugin pane open --plugin p --entrypoint e --placement popup --width 50% --height 10": {
+  "id": "cli:plugin",
+  "method": "plugin.pane.open",
+  "params": {
+   "entrypoint": "e",
+   "focus": true,
+   "height": 10,
+   "placement": "popup",
+   "plugin_id": "p",
+   "width": "50%"
+  }
+ },
+ "plugin unlink p": {
+  "id": "cli:plugin",
+  "method": "plugin.unlink",
+  "params": {
+   "plugin_id": "p"
+  }
+ },
+ "server agent-manifests": {
+  "id": "cli:server:agent-manifests",
+  "method": "server.agent_manifests",
+  "params": {}
+ },
+ "server reload-agent-manifests": {
+  "id": "cli:server:reload-agent-manifests",
+  "method": "server.reload_agent_manifests",
+  "params": {}
+ },
+ "server reload-config": {
+  "id": "cli:server:reload-config",
+  "method": "server.reload_config",
+  "params": {}
+ },
+ "server stop": {
+  "id": "cli:session:stop",
+  "method": "server.stop",
+  "params": {}
+ },
+ "tab close w1:t1": {
+  "id": "cli:tab:close",
+  "method": "tab.close",
+  "params": {
+   "tab_id": "w1:t1"
+  }
+ },
+ "tab create": {
+  "id": "cli:tab:create",
+  "method": "tab.create",
+  "params": {
+   "focus": false
+  }
+ },
+ "tab create --workspace w1 --cwd /tmp/x --label t --no-focus": {
+  "id": "cli:tab:create",
+  "method": "tab.create",
+  "params": {
+   "cwd": "/tmp/x",
+   "focus": false,
+   "label": "t",
+   "workspace_id": "w1"
+  }
+ },
+ "tab focus w1:t1": {
+  "id": "cli:tab:focus",
+  "method": "tab.focus",
+  "params": {
+   "tab_id": "w1:t1"
+  }
+ },
+ "tab get w1:t1": {
+  "id": "cli:tab:get",
+  "method": "tab.get",
+  "params": {
+   "tab_id": "w1:t1"
+  }
+ },
+ "tab list": {
+  "id": "cli:tab:list",
+  "method": "tab.list",
+  "params": {}
+ },
+ "tab list --workspace w1": {
+  "id": "cli:tab:list",
+  "method": "tab.list",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "tab rename w1:t1 lbl": {
+  "id": "cli:tab:rename",
+  "method": "tab.rename",
+  "params": {
+   "label": "lbl",
+   "tab_id": "w1:t1"
+  }
+ },
+ "terminal title clear": {
+  "id": "cli:terminal:title:clear",
+  "method": "client.window_title.clear",
+  "params": {}
+ },
+ "terminal title set hi": {
+  "id": "cli:terminal:title:set",
+  "method": "client.window_title.set",
+  "params": {
+   "title": "hi"
+  }
+ },
+ "workspace close w1": {
+  "id": "cli:workspace:close",
+  "method": "workspace.close",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "workspace close w1 --group": {
+  "id": "cli:workspace:close",
+  "method": "workspace.close",
+  "params": {
+   "close_group": true,
+   "workspace_id": "w1"
+  }
+ },
+ "workspace create": {
+  "id": "cli:workspace:create",
+  "method": "workspace.create",
+  "params": {
+   "focus": false
+  }
+ },
+ "workspace create --cwd /tmp/x --env A=1 --focus": {
+  "id": "cli:workspace:create",
+  "method": "workspace.create",
+  "params": {
+   "cwd": "/tmp/x",
+   "env": {
+    "A": "1"
+   },
+   "focus": true
+  }
+ },
+ "workspace create --cwd /tmp/x --label api --no-focus": {
+  "id": "cli:workspace:create",
+  "method": "workspace.create",
+  "params": {
+   "cwd": "/tmp/x",
+   "focus": false,
+   "label": "api"
+  }
+ },
+ "workspace focus w1": {
+  "id": "cli:workspace:focus",
+  "method": "workspace.focus",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "workspace get w1": {
+  "id": "cli:workspace:get",
+  "method": "workspace.get",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "workspace list": {
+  "id": "cli:workspace:list",
+  "method": "workspace.list",
+  "params": {}
+ },
+ "workspace rename w1 newname": {
+  "id": "cli:workspace:rename",
+  "method": "workspace.rename",
+  "params": {
+   "label": "newname",
+   "workspace_id": "w1"
+  }
+ },
+ "workspace report-metadata w1 --source s --token k=v --clear-token old --ttl-ms 500": {
+  "id": "cli:request",
+  "method": "workspace.report_metadata",
+  "params": {
+   "source": "s",
+   "tokens": {
+    "k": "v",
+    "old": null
+   },
+   "ttl_ms": 500,
+   "workspace_id": "w1"
+  }
+ },
+ "worktree create --workspace w1 --branch b": {
+  "id": "cli:worktree:create",
+  "method": "worktree.create",
+  "params": {
+   "branch": "b",
+   "focus": false,
+   "workspace_id": "w1"
+  }
+ },
+ "worktree create --workspace w1 --branch b --base main --path /tmp/wt --label l --no-focus": {
+  "id": "cli:worktree:create",
+  "method": "worktree.create",
+  "params": {
+   "base": "main",
+   "branch": "b",
+   "focus": false,
+   "label": "l",
+   "path": "/tmp/wt",
+   "workspace_id": "w1"
+  }
+ },
+ "worktree list --workspace w1": {
+  "id": "cli:worktree:list",
+  "method": "worktree.list",
+  "params": {
+   "workspace_id": "w1"
+  }
+ },
+ "worktree open --workspace w1 --branch b": {
+  "id": "cli:worktree:open",
+  "method": "worktree.open",
+  "params": {
+   "branch": "b",
+   "focus": false,
+   "workspace_id": "w1"
+  }
+ },
+ "worktree remove --workspace w1 --force": {
+  "id": "cli:worktree:remove",
+  "method": "worktree.remove",
+  "params": {
+   "force": true,
+   "workspace_id": "w1"
+  }
+ }
+}
