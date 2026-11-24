@@ -121,15 +121,19 @@ func (m *Model) newTabWith(name string, argv []string, cwd string) {
 	if s == nil {
 		return
 	}
-	var tid string
+	var nt *doc.Tab
 	_ = m.mutate(func(d *doc.Document) bool {
 		ds := d.Space(s.ID)
 		if ds == nil {
 			return false
 		}
-		tid = ds.NewTab(name).ID
+		nt = ds.NewTab(name)
 		return true
 	})
+	if nt == nil {
+		return
+	}
+	tid := nt.ID
 	m.view.Tabs[s.ID] = tid
 	m.addPane(s.ID, tid, "", doc.Row, argv, cwd)
 }

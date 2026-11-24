@@ -18,7 +18,8 @@ import (
 // runTerminal starts a program (or the default shell) in a new core
 // terminal labeled for its space and tab.
 func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd string, extra map[string]string) (string, error) {
-	labels := map[string]string{"herdr.space": space.ID, "herdr.tab": tab.ID, "herdr.seen": "0", "where": where(space, tab)}
+	// Labels carry ids as the terminal's own machine knows them.
+	labels := map[string]string{"herdr.space": local(space.ID), "herdr.tab": local(tab.ID), "herdr.seen": "0", "where": where(space, tab)}
 	machine := m.machineOf(space.ID)
 	if _, known := m.origin[space.ID]; !known {
 		machine = m.onMachine
@@ -77,20 +78,19 @@ func (m *Model) shellArgv() []string {
 	return argv
 }
 
-func where(s *doc.Space, t *doc.Tab) string {
-	name := s.Name
-	if name == "" {
-		name = filepath.Base(s.Folder)
+func where(s *doc.Space, t *doc.Tab) string { return spaceName(s) + " / " + tabLabel(s, t) }
+
+// tabLabel is a tab's name, else its place in its space (1, 2, …).
+func tabLabel(s *doc.Space, t *doc.Tab) string {
+	if t.Name != "" {
+		return t.Name
 	}
-	tn := t.Name
-	if tn == "" {
-		for i, x := range s.Tabs {
-			if x.ID == t.ID {
-				tn = fmt.Sprint(i + 1)
-			}
+	for i, x := range s.Tabs {
+		if x.ID == t.ID {
+			return fmt.Sprint(i + 1)
 		}
 	}
-	return name + " / " + tn
+	return "?"
 }
 
 // newCwd picks the folder for a new pane, tab or space ([terminal] new_cwd).
@@ -122,16 +122,17 @@ func (m *Model) newSpace(name, folder string) {
 	if name == "" {
 		name = filepath.Base(folder)
 	}
-	var sid, tid string
+	var ns *doc.Space
+	var nt *doc.Tab
 	err := m.mutate(func(d *doc.Document) bool {
-		s, t := d.NewSpace(name, folder)
-		sid, tid = s.ID, t.ID
+		ns, nt = d.NewSpace(name, folder)
 		return true
 	})
 	if err != nil {
 		m.flash(err.Error())
 		return
 	}
+	sid, tid := ns.ID, nt.ID // read after mutate: ids may have been qualified
 	m.view.Active = sid
 	m.view.Tabs[sid] = tid
 	m.view.touch(sid)
@@ -146,18 +147,21 @@ func (m *Model) newTab(name string) {
 		return
 	}
 	cwd := m.newCwd(s)
-	var tid string
+	var nt *doc.Tab
 	if err := m.mutate(func(d *doc.Document) bool {
 		ds := d.Space(s.ID)
 		if ds == nil {
 			return false
 		}
-		tid = ds.NewTab(name).ID
+		nt = ds.NewTab(name)
 		return true
-	}); err != nil {
-		m.flash(err.Error())
+	}); err != nil || nt == nil {
+		if err != nil {
+			m.flash(err.Error())
+		}
 		return
 	}
+	tid := nt.ID
 	m.view.Tabs[s.ID] = tid
 	m.emit("tab.created", map[string]any{"workspace_id": s.ID, "tab_id": tid, "label": name})
 	m.addPane(s.ID, tid, "", doc.Row, nil, cwd)
@@ -234,6 +238,7 @@ func (m *Model) closeNode(tabID, nodeID string) {
 		return
 	}
 	addr := n.Terminal
+	m.closing[addr] = true
 	m.emit("pane.closed", map[string]any{"pane_id": addr, "tab_id": tabID})
 	m.removeTerminalFromDoc(addr)
 	if addr != "" {
@@ -323,6 +328,7 @@ func (m *Model) closeSpace(spaceID string) {
 func (m *Model) killAll(addrs []string) {
 	for _, a := range addrs {
 		m.detach(a)
+		m.closing[a] = true
 	}
 	go func() {
 		for _, a := range addrs {
@@ -577,8 +583,7 @@ func (m *Model) swapNodes(tabID, a, b string) {
 		}
 		return false
 	})
-	// Swap exchanges ids too, so focus follows the moved terminal.
-	m.view.Focus[tabID] = b
+	// Swap exchanges ids too: the focused id already follows its terminal.
 }
 
 func (m *Model) resize(dx, dy int) {

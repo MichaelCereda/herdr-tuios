@@ -72,3 +72,35 @@ func TestResizeAndSwap(t *testing.T) {
 		t.Fatal("swap")
 	}
 }
+
+func TestLayoutSizesAlwaysFit(t *testing.T) {
+	for n := 1; n <= 9; n++ {
+		for total := n; total <= 40; total++ {
+			root := &Node{ID: "tb", Type: Row}
+			for i := 0; i < n; i++ {
+				root.Children = append(root.Children, &Node{ID: string(rune('a' + i)), Type: Block, Terminal: "t"})
+			}
+			out := map[string]Rect{}
+			root.Layout(Rect{0, 0, total, 10}, out, nil)
+			sum := 0
+			for _, r := range out {
+				if r.X+r.W > total {
+					t.Fatalf("n=%d total=%d: %+v overflows", n, total, r)
+				}
+				sum += r.W
+			}
+			if sum+n-1 != total {
+				t.Fatalf("n=%d total=%d: widths %d", n, total, sum)
+			}
+		}
+	}
+}
+
+func TestStackFallsBackWhenActiveIsGone(t *testing.T) {
+	root := &Node{ID: "tb", Type: Stack, Active: "gone", Children: []*Node{{ID: "a", Type: Block, Terminal: "t1"}}}
+	out := map[string]Rect{}
+	root.Layout(Rect{0, 0, 10, 10}, out, nil)
+	if _, ok := out["a"]; !ok {
+		t.Fatal("stack shows nothing")
+	}
+}

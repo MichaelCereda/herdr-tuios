@@ -144,11 +144,10 @@ func (m *Model) sync() {
 		if term := m.terms[addr]; term != nil && term.State != "live" {
 			continue
 		}
-		p, err := pane.Attach(m.core, addr, r.W, r.H, m.dirty)
+		p, err := pane.Attach(m.core, addr, r.W, r.H, m.dirty, m.onClip)
 		if err != nil {
 			continue
 		}
-		p.OnClip = func(s string) { m.post(clipMsg(s)) }
 		m.panes[addr] = p
 		if fn := m.focusedNode(); fn != nil && fn.Terminal == addr {
 			p.Focus(true)
@@ -394,7 +393,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		ws, tab, pn := "", "", ""
 		if sp != nil && tb != nil {
 			ws = spaceName(sp)
-			tab = where(sp, tb)[len(ws)+3:]
+			tab = tabLabel(sp, tb)
 		}
 		if n != nil {
 			pn = n.Title

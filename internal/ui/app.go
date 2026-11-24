@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -95,6 +96,8 @@ type Model struct {
 	popup         *popupPane
 	panels        map[string]*panelState
 	panelFocus    string
+	closing       map[string]bool // terminals being closed: never adopt them back
+	seq           uint64          // last applied event sequence number
 }
 
 // New connects to the core and loads state.
@@ -107,7 +110,7 @@ func New(cfg *config.Config) (*Model, error) {
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
 		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
-		view: loadView(), panels: map[string]*panelState{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
@@ -141,6 +144,9 @@ func (m *Model) post(msg tea.Msg) {
 	}
 }
 
+// onClip is called from a pane's pump goroutine: hand off without blocking it.
+func (m *Model) onClip(s string) { go m.post(clipMsg(s)) }
+
 // dirty asks for a redraw soon, coalescing bursts of output.
 func (m *Model) dirty() {
 	if m.redrawPending.CompareAndSwap(false, true) {
@@ -160,6 +166,7 @@ func (m *Model) Start() error {
 	}
 	var snap hc.Snapshot
 	_ = json.Unmarshal(raw, &snap)
+	m.seq = snap.Seq
 	for i := range snap.Terminals {
 		t := snap.Terminals[i]
 		m.terms[t.Address] = &t
@@ -217,13 +224,23 @@ func indexByte(b []byte, c byte) int {
 // adopt puts terminals that carry a space/tab label but aren't shown into
 // their tab, as the desktop app does.
 func (m *Model) adopt() {
+	// A remote terminal's labels name its own machine's ids.
+	placeOf := func(t *hc.Terminal) (string, string) {
+		sp, tb := t.Label("herdr.space"), t.Label("herdr.tab")
+		if i := strings.LastIndexByte(t.Address, '/'); i >= 0 {
+			pre := t.Address[:i+1]
+			sp, tb = pre+sp, pre+tb
+		}
+		return sp, tb
+	}
 	var orphans []*hc.Terminal
 	for _, t := range m.terms {
-		if t.State != "live" || t.Label("herdr.space") == "" {
+		if t.State != "live" || t.Label("herdr.space") == "" || m.closing[t.Address] {
 			continue
 		}
 		if _, _, n := m.doc.FindTerminal(t.Address); n == nil {
-			if s := m.doc.Space(t.Label("herdr.space")); s != nil && s.Tab(t.Label("herdr.tab")) != nil {
+			sp, tb := placeOf(t)
+			if s := m.doc.Space(sp); s != nil && s.Tab(tb) != nil {
 				orphans = append(orphans, t)
 			}
 		}
@@ -238,15 +255,20 @@ func (m *Model) adopt() {
 			if _, _, n := d.FindTerminal(t.Address); n != nil {
 				continue
 			}
-			s := d.Space(t.Label("herdr.space"))
+			sp, tb := placeOf(t)
+			s := d.Space(sp)
 			if s == nil {
 				continue
 			}
-			tab := s.Tab(t.Label("herdr.tab"))
+			tab := s.Tab(tb)
 			if tab == nil {
 				continue
 			}
-			tab.Root.Add(doc.NewPane(t.Address), doc.Row)
+			p := doc.NewPane(t.Address)
+			if i := strings.LastIndexByte(t.Address, '/'); i >= 0 {
+				p.ID = t.Address[:i+1] + p.ID
+			}
+			tab.Root.Add(p, doc.Row)
 			changed = true
 		}
 		return changed

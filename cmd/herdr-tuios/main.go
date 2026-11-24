@@ -45,12 +45,14 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
 		return 1
 	}
+	// The program exists before Start so goroutines started there can post
+	// (Send blocks until Run, rather than dropping).
+	p := tea.NewProgram(m)
+	m.SetSend(p.Send)
 	if err := m.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
 		return 1
 	}
-	p := tea.NewProgram(m)
-	m.SetSend(p.Send)
 	stop := m.Serve()
 	_, err = p.Run()
 	stop()

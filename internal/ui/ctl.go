@@ -328,14 +328,18 @@ func (m *Model) ctl(method string, p params) (any, tea.Cmd, error) {
 		if cwd == "" {
 			cwd = m.newCwd(s)
 		}
-		var tid string
+		var nt *doc.Tab
 		_ = m.mutate(func(d *doc.Document) bool {
 			if ds := d.Space(s.ID); ds != nil {
-				tid = ds.NewTab(p.s("label")).ID
+				nt = ds.NewTab(p.s("label"))
 				return true
 			}
 			return false
 		})
+		if nt == nil {
+			return nil, nil, ctlErr{"could not add a tab"}
+		}
+		tid := nt.ID
 		m.addPane(s.ID, tid, "", doc.Row, nil, cwd)
 		m.view.Tabs[s.ID] = tid
 		if !p.b("focus", true) && prev != "" {

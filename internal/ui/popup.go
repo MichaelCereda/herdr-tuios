@@ -59,7 +59,7 @@ func (m *Model) syncPopup() {
 	pp.outer = doc.Rect{X: a.X + (a.W-w)/2, Y: a.Y + (a.H-h)/2, W: w, H: h}
 	pp.inner = doc.Rect{X: pp.outer.X + 1, Y: pp.outer.Y + 1, W: w - 2, H: h - 2}
 	if pp.p == nil {
-		p, err := pane.Attach(m.core, pp.addr, pp.inner.W, pp.inner.H, m.dirty)
+		p, err := pane.Attach(m.core, pp.addr, pp.inner.W, pp.inner.H, m.dirty, m.onClip)
 		if err != nil {
 			m.flash(err.Error())
 			m.popup = nil

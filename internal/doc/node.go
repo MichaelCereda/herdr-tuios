@@ -263,10 +263,14 @@ func (n *Node) fold() {
 			return
 		}
 	}
-	// The root keeps its id (the tab id); lift a lone container's children.
+	// The root keeps its id (the tab id); lift a lone container's children
+	// (and a stack's choice of what shows).
 	if len(n.Children) == 1 && n.Children[0].Type != Block {
 		only := n.Children[0]
-		n.Type, n.Children = only.Type, only.Children
+		n.Type, n.Children, n.Active = only.Type, only.Children, only.Active
+		if n.Title == "" {
+			n.Title = only.Title
+		}
 	}
 }
 
@@ -340,12 +344,16 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 	}
 	kids := n.Children
 	if n.Type == Stack {
+		if len(kids) == 0 {
+			return
+		}
+		shown := kids[0] // also when Active names a child that's gone
 		for _, c := range kids {
-			if c.ID == n.Active || n.Active == "" {
-				c.Layout(r, out, dividers)
-				return
+			if c.ID == n.Active {
+				shown = c
 			}
 		}
+		shown.Layout(r, out, dividers)
 		return
 	}
 	if len(kids) == 0 {
@@ -362,15 +370,20 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 		sum += c.weight()
 	}
 	pos := 0
+	avail = max(avail, 0)
 	starts := make([]int, len(kids)+1)
+	var cum float64
+	prevEnd := 0
 	for i, c := range kids {
-		size := int(float64(avail)*c.weight()/sum + 0.5)
+		// Round where each child ends, not each size: the sizes then always
+		// add up to the room there is.
+		cum += c.weight()
+		end := int(float64(avail)*cum/sum + 0.5)
 		if i == len(kids)-1 {
-			size = total - pos // the remainder
+			end = avail
 		}
-		if size < 1 {
-			size = 1
-		}
+		size := end - prevEnd
+		prevEnd = end
 		var cr Rect
 		if horizontal {
 			cr = Rect{r.X + pos, r.Y, size, r.H}

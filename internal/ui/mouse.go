@@ -20,7 +20,9 @@ type selection struct {
 }
 
 type dragDivider struct {
-	d doc.Divider
+	d     doc.Divider
+	frac  float64
+	moved bool
 }
 
 var (
@@ -87,22 +89,28 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 				pos = y
 			}
 			if span := d.To - d.From; span > 2 {
-				frac := float64(pos-d.From) / float64(span)
+				// Resize this screen's copy while dragging; the shared
+				// document is written once, on release.
+				divDrag.frac, divDrag.moved = float64(pos-d.From)/float64(span), true
 				if t := m.tab(); t != nil {
-					tid := t.ID
-					_ = m.mutate(func(dd *doc.Document) bool {
-						for _, s := range dd.Spaces {
-							if tt := s.Tab(tid); tt != nil {
-								return tt.Root.SetRatio(d.Parent, d.Index, frac)
-							}
-						}
-						return false
-					})
+					t.Root.SetRatio(d.Parent, d.Index, divDrag.frac)
 				}
 			}
 		}
 		if isRelease {
+			dd := divDrag
 			divDrag = nil
+			if t := m.tab(); t != nil && dd.moved {
+				tid, d, frac := t.ID, dd.d, dd.frac
+				_ = m.mutate(func(doc_ *doc.Document) bool {
+					for _, s := range doc_.Spaces {
+						if tt := s.Tab(tid); tt != nil {
+							return tt.Root.SetRatio(d.Parent, d.Index, frac)
+						}
+					}
+					return false
+				})
+			}
 		}
 		return nil
 	}
@@ -144,7 +152,7 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		}
 		for _, d := range g.dividers {
 			if inRect(d.Rect, x, y) && mo.Button == tea.MouseLeft {
-				divDrag = &dragDivider{d}
+				divDrag = &dragDivider{d: d}
 				return nil
 			}
 		}

@@ -29,28 +29,21 @@ type Pane struct {
 	closed  string // why the stream ended, "" while live
 	scroll  int    // lines scrolled back; 0 follows the output
 	dirty   func()
-	OnClip  func(content string) // OSC 52 set from the program
-	OnBell  func()
+	onClip  func(content string) // OSC 52 set from the program
+	clips   []string             // queued during Write, delivered after unlock
 	hasData bool
 }
 
 // Attach opens a stream to addr sized cols×rows. dirty is called (from
-// another goroutine) whenever the screen changes.
-func Attach(c *hc.Client, addr string, cols, rows int, dirty func()) (*Pane, error) {
+// another goroutine) whenever the screen changes; onClip (may be nil) when
+// the program sets the clipboard. Neither runs under the pane's lock.
+func Attach(c *hc.Client, addr string, cols, rows int, dirty func(), onClip func(string)) (*Pane, error) {
 	cols, rows = max(cols, 1), max(rows, 1)
-	p := &Pane{Addr: addr, cols: cols, rows: rows, dirty: dirty}
+	p := &Pane{Addr: addr, cols: cols, rows: rows, dirty: dirty, onClip: onClip}
 	p.term = vt.NewWithScrollback(cols, rows, Scrollback)
 	p.term.SetCallbacks(vt.Callbacks{
-		Bell: func() {
-			if p.OnBell != nil {
-				p.OnBell()
-			}
-		},
-		ClipboardSet: func(_, content string) {
-			if p.OnClip != nil {
-				p.OnClip(content)
-			}
-		},
+		// Runs inside term.Write, with p.mu held: only queue.
+		ClipboardSet: func(_, content string) { p.clips = append(p.clips, content) },
 	})
 	s, _, err := c.Attach(addr, cols, rows, 2000, nil)
 	if err != nil {
@@ -70,7 +63,14 @@ func (p *Pane) pump() {
 			_, _ = p.term.Write(f.Payload)
 			resp := p.term.TakeResponses()
 			p.hasData = true
+			clips := p.clips
+			p.clips = nil
 			p.mu.Unlock()
+			if p.onClip != nil {
+				for _, c := range clips {
+					p.onClip(c)
+				}
+			}
 			if len(resp) > 0 {
 				_ = p.stream.WriteAutomatic(resp)
 			}

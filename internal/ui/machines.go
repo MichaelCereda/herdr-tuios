@@ -10,10 +10,10 @@ import (
 	"herdr-tuios/internal/hc"
 )
 
-// Each machine's core keeps its own `herdr-app` document with its own
-// terminal ids. Like the desktop app, this view merges them: a remote
-// space's terminals read as `rohan/t7`, and writes go back to the machine
-// that owns the space, with local ids.
+// Each machine's core keeps its own `herdr-app` document with its own ids.
+// Like the desktop app, this view merges them: every id in a remote space
+// (space, tab, node, terminal) reads as `rohan/<id>`, and writes go back to
+// the machine that owns the space, with its local ids.
 
 type machineDoc struct {
 	d   *doc.Document
@@ -43,16 +43,30 @@ func (m *Model) machineNames() []string {
 	return out
 }
 
-func mapTerminals(d *doc.Document, fn func(string) string) {
+func mapIDs(d *doc.Document, fn func(string) string) {
 	for _, s := range d.Spaces {
+		s.ID = fn(s.ID)
 		for _, t := range s.Tabs {
+			t.ID = fn(t.ID)
 			t.Root.Walk(func(n, _ *doc.Node) {
+				n.ID = fn(n.ID)
 				if n.Terminal != "" {
 					n.Terminal = fn(n.Terminal)
+				}
+				if n.Active != "" {
+					n.Active = fn(n.Active)
 				}
 			})
 		}
 	}
+}
+
+// local is a qualified id as its own machine knows it.
+func local(id string) string {
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		return id[i+1:]
+	}
+	return id
 }
 
 func qualifier(machine string) func(string) string {
@@ -86,11 +100,8 @@ func (m *Model) rebuild() {
 			continue
 		}
 		c := md.d.Clone()
-		mapTerminals(c, qualifier(name))
+		mapIDs(c, qualifier(name))
 		for _, s := range c.Spaces {
-			if _, dup := m.origin[s.ID]; dup {
-				continue
-			}
 			m.origin[s.ID] = name
 			merged.Spaces = append(merged.Spaces, s)
 		}
@@ -151,6 +162,17 @@ func (m *Model) mutate(fn func(d *doc.Document) bool) error {
 		if !fn(merged) {
 			return nil
 		}
+		// What fn made inside a remote space gets that machine's prefix now,
+		// so ids callers keep match the next rebuild.
+		for _, s := range merged.Spaces {
+			owner, ok := m.origin[s.ID]
+			if !ok {
+				owner = m.onMachine
+			}
+			if owner != "" {
+				mapIDs(&doc.Document{Spaces: []*doc.Space{s}}, qualifier(owner))
+			}
+		}
 		conflict, err := m.write(merged)
 		if err == nil {
 			return nil
@@ -181,13 +203,13 @@ func (m *Model) write(merged *doc.Document) (conflict bool, err error) {
 			owner = m.onMachine
 		}
 		if parts[owner] == nil {
-			owner = ""
+			continue // its machine was forgotten: never move it to another
 		}
 		parts[owner].Spaces = append(parts[owner].Spaces, s)
 	}
 	for _, name := range m.machineNames() {
-		d := parts[name]
-		mapTerminals(d, unqualifier(name))
+		d := parts[name].Clone() // the merged copy keeps its qualified ids
+		mapIDs(d, unqualifier(name))
 		old := m.docs[name]
 		if old != nil {
 			a, _ := json.Marshal(old.d)

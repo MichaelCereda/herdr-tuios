@@ -186,10 +186,7 @@ func Apply(terms map[string]*Terminal, ev *Event) (doc string) {
 // done when the turn is newer than what was seen, else idle. "" when the
 // program never reported.
 func (t *Terminal) AgentState() string {
-	if t.Status == nil {
-		if t.Turn > seen(t) {
-			return "done"
-		}
+	if t.Status == nil || t.Status.State == "" {
 		return ""
 	}
 	switch t.Status.State {

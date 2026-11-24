@@ -246,7 +246,7 @@ func (l *list) refilter() {
 			l.shown = append(l.shown, i)
 		}
 	}
-	l.sel = min(l.sel, max(len(l.shown)-1, 0))
+	l.sel = max(min(l.sel, len(l.shown)-1), 0)
 }
 
 func newList(title string, items []item) *list {
@@ -274,16 +274,16 @@ func (l *list) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 		l.sel = max(l.sel-1, 0)
 		return nil
 	case "down", "ctrl+n", "tab":
-		l.sel = min(l.sel+1, len(l.shown)-1)
+		l.sel = max(min(l.sel+1, len(l.shown)-1), 0)
 		return nil
 	case "pgup":
 		l.sel = max(l.sel-10, 0)
 		return nil
 	case "pgdown":
-		l.sel = min(l.sel+10, len(l.shown)-1)
+		l.sel = max(min(l.sel+10, len(l.shown)-1), 0)
 		return nil
 	case "enter":
-		if l.sel < len(l.shown) {
+		if l.sel >= 0 && l.sel < len(l.shown) {
 			it := l.items[l.shown[l.sel]]
 			m.overlay = nil
 			if it.run != nil {
@@ -297,7 +297,7 @@ func (l *list) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 		case k == "/":
 			l.searching = true
 		case k == "j":
-			l.sel = min(l.sel+1, len(l.shown)-1)
+			l.sel = max(min(l.sel+1, len(l.shown)-1), 0)
 		case k == "k":
 			l.sel = max(l.sel-1, 0)
 		case k == "q":

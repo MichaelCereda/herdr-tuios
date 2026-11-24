@@ -55,7 +55,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer c.Close()
-	p, err := pane.Attach(c, flag.Arg(0), *w, *h, nil)
+	p, err := pane.Attach(c, flag.Arg(0), *w, *h, nil, nil)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

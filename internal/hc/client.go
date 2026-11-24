@@ -69,7 +69,7 @@ type Client struct {
 
 	mu      sync.Mutex
 	pending map[int64]chan reply
-	streams map[uint32]chan Frame
+	streams map[uint32]*queue
 	early   map[uint32][]Frame
 	closed  bool
 	done    chan struct{}
@@ -155,7 +155,7 @@ func Connect() (*Client, error) {
 	}
 	c := &Client{
 		cmd: cmd, w: stdin,
-		pending: map[int64]chan reply{}, streams: map[uint32]chan Frame{},
+		pending: map[int64]chan reply{}, streams: map[uint32]*queue{},
 		early: map[uint32][]Frame{}, autoIn: map[uint32]bool{}, features: map[string]bool{},
 		done: make(chan struct{}),
 	}
@@ -209,22 +209,19 @@ func (c *Client) readLoop(r *bufio.Reader) {
 			continue
 		}
 		c.mu.Lock()
-		s, ok := c.streams[ch]
+		q, ok := c.streams[ch]
 		if !ok {
 			c.early[ch] = append(c.early[ch], Frame{kind, payload})
 			c.mu.Unlock()
 			continue
 		}
-		c.mu.Unlock()
-		s <- Frame{kind, payload}
 		if kind == KindClose {
-			c.mu.Lock()
-			if c.streams[ch] == s {
-				delete(c.streams, ch)
-				close(s)
-			}
-			c.mu.Unlock()
+			delete(c.streams, ch)
 		}
+		c.mu.Unlock()
+		// Never blocks: a slow consumer can't hold up RPC replies or
+		// other streams.
+		q.push(Frame{kind, payload}, kind == KindClose)
 	}
 	if err == nil || errors.Is(err, io.EOF) {
 		err = errors.New("core connection closed")
@@ -236,8 +233,8 @@ func (c *Client) readLoop(r *bufio.Reader) {
 		p <- reply{Error: &RPCError{Code: -1, Message: err.Error()}}
 		delete(c.pending, id)
 	}
-	for ch, s := range c.streams {
-		close(s)
+	for ch, q := range c.streams {
+		q.push(Frame{}, true)
 		delete(c.streams, ch)
 	}
 	c.mu.Unlock()
@@ -333,16 +330,68 @@ type Stream struct {
 func (c *Client) openStream(ch uint32) *Stream {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	early := c.early[ch]
-	delete(c.early, ch)
-	// Frames that beat the reply go in first; the buffer fits them all, so
-	// the reader (which needs c.mu) can't interleave.
-	s := make(chan Frame, 256+len(early))
-	for _, f := range early {
-		s <- f
+	q := newQueue()
+	for _, f := range c.early[ch] { // frames that beat the reply go first
+		q.push(f, f.Kind == KindClose)
 	}
-	c.streams[ch] = s
-	return &Stream{c: c, Channel: ch, Frames: s}
+	delete(c.early, ch)
+	c.streams[ch] = q
+	return &Stream{c: c, Channel: ch, Frames: q.out}
+}
+
+// queue hands frames to a consumer without ever blocking the reader: an
+// unbounded buffer drained by its own goroutine. Credit bounds data.
+type queue struct {
+	mu     sync.Mutex
+	buf    []Frame
+	closed bool
+	wake   chan struct{}
+	out    chan Frame
+}
+
+func newQueue() *queue {
+	q := &queue{wake: make(chan struct{}, 1), out: make(chan Frame)}
+	go q.run()
+	return q
+}
+
+// push adds a frame; last closes the stream after it (a zero Frame with
+// last only closes).
+func (q *queue) push(f Frame, last bool) {
+	q.mu.Lock()
+	if q.closed {
+		q.mu.Unlock()
+		return
+	}
+	if f.Payload != nil || f.Kind != 0 {
+		q.buf = append(q.buf, f)
+	}
+	q.closed = last
+	q.mu.Unlock()
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (q *queue) run() {
+	for {
+		q.mu.Lock()
+		if len(q.buf) == 0 {
+			done := q.closed
+			q.mu.Unlock()
+			if done {
+				close(q.out)
+				return
+			}
+			<-q.wake
+			continue
+		}
+		f := q.buf[0]
+		q.buf = q.buf[1:]
+		q.mu.Unlock()
+		q.out <- f
+	}
 }
 
 // Write sends typed input.

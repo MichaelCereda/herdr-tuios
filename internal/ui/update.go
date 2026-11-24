@@ -89,6 +89,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // onEvent applies a core event to the local copy.
 func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	if ev.Method == "missed" {
+		m.seq = ev.Params.Seq
 		m.terms = map[string]*hc.Terminal{}
 		for i := range ev.Params.Terminals {
 			t := ev.Params.Terminals[i]
@@ -103,6 +104,11 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	if ev.Method != "event" {
 		return nil
 	}
+	// Drop what a newer snapshot already covers.
+	if ev.Params.Seq != 0 && ev.Params.Seq <= m.seq {
+		return nil
+	}
+	m.seq = max(m.seq, ev.Params.Seq)
 	var before string
 	if t := m.terms[ev.Params.Terminal]; t != nil {
 		before = t.AgentState()

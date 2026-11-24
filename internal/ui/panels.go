@@ -167,7 +167,7 @@ func (m *Model) syncPanels() {
 			}
 		}
 		if ps.p == nil {
-			p, err := pane.Attach(m.core, ps.addr, ps.inner.W, ps.inner.H, m.dirty)
+			p, err := pane.Attach(m.core, ps.addr, ps.inner.W, ps.inner.H, m.dirty, m.onClip)
 			if err != nil {
 				continue
 			}
