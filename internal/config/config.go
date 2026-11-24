@@ -78,6 +78,17 @@ type Config struct {
 			DelaySeconds int    `toml:"delay_seconds"`
 			Position     string `toml:"position"`
 		} `toml:"toast"`
+		Sidebar struct {
+			Agents struct {
+				RowGap      int                `toml:"row_gap"`
+				Rows        [][]any            `toml:"rows"`
+				RowsByAgent map[string][][]any `toml:"rows_by_agent"`
+			} `toml:"agents"`
+			Spaces struct {
+				RowGap int     `toml:"row_gap"`
+				Rows   [][]any `toml:"rows"`
+			} `toml:"spaces"`
+		} `toml:"sidebar"`
 		Sound struct {
 			Enabled *bool          `toml:"enabled"`
 			Done    string         `toml:"done"`

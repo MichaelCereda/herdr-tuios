@@ -108,6 +108,17 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 
 	if isClick {
+		for i, th := range g.toastHits {
+			if inRect(th.r, x, y) {
+				if th.addr != "" {
+					m.focusTerminal(th.addr)
+				}
+				if i < len(m.toasts) {
+					m.toasts = append(m.toasts[:i], m.toasts[i+1:]...)
+				}
+				return nil
+			}
+		}
 		// Sidebar.
 		if x < g.sidebarW {
 			return m.sidebarClick(x, y, mo.Button)

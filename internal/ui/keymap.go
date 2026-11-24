@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"sort"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -128,7 +129,13 @@ func newKeymap(cfg *config.Config) *keymap {
 			km.prefixKeys = append(km.prefixKeys, normKey(k)...)
 		}
 	}
-	for action, def := range defaultKeys {
+	names := make([]string, 0, len(defaultKeys))
+	for a := range defaultKeys {
+		names = append(names, a)
+	}
+	sort.Strings(names) // a stable winner when two actions share a key
+	for _, action := range names {
+		def := defaultKeys[action]
 		specs := []string{def}
 		if ks, ok := cfg.Bindings(action); ok {
 			specs = ks
@@ -179,9 +186,15 @@ func (km *keymap) addPlugin(acts []plugin.Action) {
 	}
 }
 
+// keyNames are the spellings a key matches: its text ("N", "?") and its
+// keystroke ("ctrl+b", "shift+n"). Only a shifted keystroke is folded to
+// lower case, so a bare "N" never matches "n".
 func keyNames(msg tea.KeyPressMsg) []string {
-	s, k := strings.ToLower(msg.String()), strings.ToLower(msg.Keystroke())
-	out := []string{msg.String(), s, k}
+	k := msg.Keystroke()
+	out := []string{msg.String(), k}
+	if strings.Contains(k, "shift+") {
+		out = append(out, strings.ToLower(k))
+	}
 	return out
 }
 

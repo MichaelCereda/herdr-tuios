@@ -26,24 +26,28 @@ type hit struct {
 
 // geometry is where everything was laid out, for drawing and the mouse.
 type geometry struct {
-	sidebarW     int // incl. the separator column
-	compact      bool
-	mobile       bool
-	tabBarY      int
-	paneArea     doc.Rect
-	paneRects    map[string]doc.Rect // node id → outer rect
-	innerRects   map[string]doc.Rect // node id → terminal rect
-	boxed        bool
-	dividers     []doc.Divider
-	spaceRows    []hit
-	agentRows    []hit
-	tabHits      []hit
-	plusTab      hit
-	newSpace     hit
-	menu         hit
-	collapse     hit
-	sortToggle   hit
-	agentsTop    int
+	sidebarW   int // incl. the separator column
+	compact    bool
+	mobile     bool
+	tabBarY    int
+	paneArea   doc.Rect
+	paneRects  map[string]doc.Rect // node id → outer rect
+	innerRects map[string]doc.Rect // node id → terminal rect
+	boxed      bool
+	dividers   []doc.Divider
+	spaceRows  []hit
+	agentRows  []hit
+	tabHits    []hit
+	plusTab    hit
+	newSpace   hit
+	menu       hit
+	collapse   hit
+	sortToggle hit
+	agentsTop  int
+	toastHits  []struct {
+		r    doc.Rect
+		addr string
+	}
 	paneW, paneH int
 }
 
@@ -268,6 +272,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	text(buf, 1, 0, sw-1, "spaces", head)
 	y := 2
 	lastMachine := ""
+	spaceRowsCfg := parseRows(m.cfg.UI.Sidebar.Spaces.Rows, defaultSpaceRows)
 	for i, row := range m.sidebarSpaces() {
 		s := row.s
 		if y >= split-2 {
@@ -294,7 +299,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			if m.mode == modeNavigate {
 				rowBg = th.SelectionBg
 			}
-			fill(buf, uv.Rect(0, y, sw, 2), rowBg)
+			fill(buf, uv.Rect(0, y, sw, len(spaceRowsCfg)), rowBg)
 		}
 		indent := 0
 		if row.child {
@@ -305,7 +310,6 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		if st == "" {
 			glyph = "·"
 		}
-		text(buf, 1+indent, y, 1, glyph, uv.Style{Fg: th.stateColor(st), Bg: rowBg})
 		name := spaceName(s)
 		if row.child {
 			name = "↳ " + name
@@ -313,18 +317,27 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		if row.parent && m.view.Collapsed[s.ID] {
 			name += " ▸"
 		}
-		nst := uv.Style{Fg: th.Text, Bg: rowBg}
+		nst := uv.Style{Fg: th.Text}
 		if active {
 			nst.Attrs = uv.AttrBold
 		}
-		text(buf, 3+indent, y, sw-4-indent, name, nst)
+		git := m.gitLine(s)
+		branch, status := git, ""
+		if i := strings.IndexByte(git, ' '); i >= 0 {
+			branch, status = git[:i], git[i+1:]
+		}
+		vals := map[string]cell{
+			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {st, uv.Style{Fg: th.Muted}},
+			"workspace": {name, nst}, "branch": {branch, uv.Style{Fg: th.Muted}}, "git_status": {status, uv.Style{Fg: th.Muted}},
+		}
+		lines := drawRows(buf, 1+indent, y, sw-2-indent, spaceRowsCfg, vals, rowBg)
 		if i < 9 && active {
 			textRight(buf, sw, y, 3, fmt.Sprint(i+1), uv.Style{Fg: th.Muted, Bg: rowBg})
 		}
-		info := m.gitLine(s)
-		text(buf, 3+indent, y+1, sw-4-indent, info, uv.Style{Fg: th.Muted, Bg: rowBg})
-		g.spaceRows = append(g.spaceRows, hit{0, sw, y, s.ID}, hit{0, sw, y + 1, s.ID})
-		y += 2
+		for l := 0; l < lines; l++ {
+			g.spaceRows = append(g.spaceRows, hit{0, sw, y + l, s.ID})
+		}
+		y += lines + m.cfg.UI.Sidebar.Spaces.RowGap
 	}
 	// Footer of the spaces block.
 	text(buf, 1, split-1, 4, "new", muted)
@@ -369,24 +382,43 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		if fn := m.focusedNode(); fn != nil && n != nil && fn.ID == n.ID {
 			focused = true
 		}
+		rows := parseRows(m.cfg.UI.Sidebar.Agents.Rows, defaultAgentRows)
+		if r, ok := m.cfg.UI.Sidebar.Agents.RowsByAgent[m.agentName(a)]; ok {
+			rows = parseRows(r, defaultAgentRows)
+		}
 		rowBg := bg
 		if focused {
 			rowBg = th.ActiveRowBg
-			fill(buf, uv.Rect(0, y, sw, 2), rowBg)
+			fill(buf, uv.Rect(0, y, sw, len(rows)), rowBg)
 		}
-		text(buf, 1, y, 1, stateGlyph(st, m.cfg.UI.StatusIndicators), uv.Style{Fg: th.stateColor(st), Bg: rowBg})
-		loc := ""
+		ws, tab, pn := "", "", ""
 		if sp != nil && tb != nil {
-			loc = where(sp, tb)
+			ws = spaceName(sp)
+			tab = where(sp, tb)[len(ws)+3:]
 		}
-		text(buf, 3, y, sw-4, loc, uv.Style{Fg: th.Text, Bg: rowBg})
-		line2 := m.agentName(a)
-		if st != "" {
-			line2 += " · " + st
+		if n != nil {
+			pn = n.Title
 		}
-		text(buf, 3, y+1, sw-4, line2, uv.Style{Fg: th.Muted, Bg: rowBg})
-		g.agentRows = append(g.agentRows, hit{0, sw, y, a.Address}, hit{0, sw, y + 1, a.Address})
-		y += 2
+		vals := map[string]cell{
+			"state_icon":              {stateGlyph(st, m.cfg.UI.StatusIndicators), uv.Style{Fg: th.stateColor(st)}},
+			"state_text":              {st, uv.Style{Fg: th.Muted}},
+			"workspace":               {ws, uv.Style{Fg: th.Text}},
+			"tab":                     {tab, uv.Style{Fg: th.Muted}},
+			"pane":                    {pn, uv.Style{Fg: th.Muted}},
+			"agent":                   {m.agentName(a), uv.Style{Fg: th.Muted}},
+			"terminal_title":          {a.Title, uv.Style{Fg: th.Muted}},
+			"terminal_title_stripped": {stripTitle(a.Title), uv.Style{Fg: th.Muted}},
+		}
+		if sp != nil {
+			if mach := m.machineOf(sp.ID); mach != "" {
+				vals["machine"] = cell{mach, uv.Style{Fg: th.Accent}}
+			}
+		}
+		lines := drawRows(buf, 1, y, sw-2, rows, vals, rowBg)
+		for l := 0; l < lines; l++ {
+			g.agentRows = append(g.agentRows, hit{0, sw, y + l, a.Address})
+		}
+		y += lines + m.cfg.UI.Sidebar.Agents.RowGap
 	}
 	text(buf, sw-1, m.height-1, 1, "«", muted)
 	g.collapse = hit{sw - 2, sw, m.height - 1, "collapse"}
@@ -607,6 +639,10 @@ func (m *Model) drawToasts(buf uv.Screen) {
 		w := min(max(ansi.StringWidth(t.title), ansi.StringWidth(t.body))+4, r.W-2, 50)
 		x := r.X + r.W - w - 1
 		br := doc.Rect{X: x, Y: y, W: w, H: 4}
+		m.geo.toastHits = append(m.geo.toastHits, struct {
+			r    doc.Rect
+			addr string
+		}{br, t.addr})
 		fill(buf, uv.Rect(x, y, w, 4), th.SidebarBg)
 		box(buf, br, uv.Style{Fg: th.stateColor(t.state), Bg: th.SidebarBg})
 		text(buf, x+2, y+1, w-4, t.title, uv.Style{Fg: th.Text, Bg: th.SidebarBg, Attrs: uv.AttrBold})
