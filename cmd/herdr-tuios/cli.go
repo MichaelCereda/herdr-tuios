@@ -38,13 +38,14 @@ Config: ~/.config/herdr-tuios/config.toml (falls back to herdr's config.toml).
 Plugins: herdr-plugin.toml folders in ~/.config/herdr-tuios/plugins.`
 
 type flags struct {
-	pos []string
-	kv  map[string]string
-	on  map[string]bool
+	pos   []string
+	kv    map[string]string
+	on    map[string]bool
+	multi map[string][]string // every value of a repeated flag
 }
 
 func parse(args []string) flags {
-	f := flags{kv: map[string]string{}, on: map[string]bool{}}
+	f := flags{kv: map[string]string{}, on: map[string]bool{}, multi: map[string][]string{}}
 	boolFlags := map[string]bool{"focus": true, "no-focus": true, "json": true, "toggle": true, "on": true, "off": true,
 		"clear": true, "wait": true, "yes": true, "current": true, "new-tab": true, "group": true, "force": true}
 	for i := 0; i < len(args); i++ {
@@ -64,6 +65,7 @@ func parse(args []string) flags {
 				continue
 			}
 			f.kv[k] = args[i+1]
+			f.multi[k] = append(f.multi[k], args[i+1])
 			i++
 			continue
 		}
@@ -199,6 +201,14 @@ func cli(args []string) int {
 			return out(call("workspace."+verb, map[string]any{"workspace_id": f.arg(1)}))
 		case "rename":
 			return out(call("workspace.rename", map[string]any{"workspace_id": f.arg(1), "label": f.arg(2)}))
+		case "report-metadata":
+			toks := map[string]any{}
+			for _, t := range f.multi["token"] {
+				if k, v, ok := strings.Cut(t, "="); ok {
+					toks[k] = v
+				}
+			}
+			return out(call("workspace.report_metadata", map[string]any{"workspace_id": f.arg(1), "tokens": toks, "clear": f.multi["clear-token"]}))
 		}
 	case "tab":
 		switch verb {
@@ -284,6 +294,15 @@ func cli(args []string) int {
 		case "run":
 			p["command"] = strings.Join(f.pos[2:], " ")
 			return out(call("pane.run", p))
+		case "report-metadata":
+			toks := map[string]any{}
+			for _, t := range f.multi["token"] {
+				if k, v, ok := strings.Cut(t, "="); ok {
+					toks[k] = v
+				}
+			}
+			p["tokens"], p["clear"], p["source"] = toks, f.multi["clear-token"], f.kv["source"]
+			return out(call("pane.report_metadata", p))
 		case "prompt":
 			p["text"], p["wait"] = strings.Join(f.pos[2:], " "), f.on["wait"]
 			return out(call("agent.prompt", p))

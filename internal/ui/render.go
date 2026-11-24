@@ -329,6 +329,9 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {dotted(st), uv.Style{Fg: th.Muted}},
 			"workspace": {name, nst}, "branch": {branch, uv.Style{Fg: th.Muted}}, "git_status": {status, uv.Style{Fg: th.Muted}},
 		}
+		for k, v := range m.meta[s.ID] {
+			vals["$"+k] = cell{v, uv.Style{Fg: th.Muted}}
+		}
 		lines := drawRows(buf, 1+indent, y, sw-2-indent, spaceRowsCfg, vals, rowBg)
 		if i < 9 && active {
 			textRight(buf, sw, y, 3, fmt.Sprint(i+1), uv.Style{Fg: th.Muted, Bg: rowBg})
@@ -412,6 +415,9 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			if mach := m.machineOf(sp.ID); mach != "" {
 				vals["machine"] = cell{mach, uv.Style{Fg: th.Accent}}
 			}
+		}
+		for k, v := range m.meta[a.Address] {
+			vals["$"+k] = cell{v, uv.Style{Fg: th.Muted}}
 		}
 		lines := drawRows(buf, 1, y, sw-2, rows, vals, rowBg)
 		for l := 0; l < lines; l++ {
@@ -587,6 +593,9 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 		if off := p.ScrollOffset(); off > 0 {
 			textRight(buf, inner.X+inner.W, inner.Y, inner.W, fmt.Sprintf(" ↑%d ", off), uv.Style{Fg: th.PanelBg, Bg: th.Yellow})
 		}
+		if g.boxed && config.True(m.cfg.UI.PaneScrollbars, true) {
+			scrollbar(buf, r.X+r.W-1, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+		}
 		if m.sel != nil && m.sel.node == id {
 			m.drawSelection(buf, inner)
 		}
@@ -609,6 +618,20 @@ func (m *Model) paneTitle(n *doc.Node, t *hc.Terminal) string {
 		return name + " · " + t.Title
 	}
 	return name
+}
+
+// scrollbar draws a thumb on a pane's right border showing where the view
+// sits in its history (nothing without history).
+func scrollbar(buf uv.Screen, x, y, h, history, offset int, st uv.Style) {
+	if history == 0 || h < 3 {
+		return
+	}
+	total := history + h
+	size := max(h*h/total, 1)
+	top := (total - h - offset) * (h - size) / max(total-h, 1)
+	for i := 0; i < size; i++ {
+		buf.SetCell(x, y+top+i, &uv.Cell{Content: "┃", Width: 1, Style: st})
+	}
 }
 
 func box(buf uv.Screen, r doc.Rect, st uv.Style) {

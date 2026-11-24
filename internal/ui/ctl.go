@@ -589,6 +589,30 @@ func (m *Model) ctl(method string, p params) (any, tea.Cmd, error) {
 			out = append(out, map[string]any{"plugin": l.Plugin, "kind": l.Kind, "id": l.ID, "code": l.Code, "output": l.Output, "at": l.At})
 		}
 		return map[string]any{"logs": out}, nil, nil
+	case "pane.report_metadata", "workspace.report_metadata":
+		id := p.s("pane_id")
+		if method == "workspace.report_metadata" {
+			id = p.s("workspace_id")
+		} else if _, _, n, err := m.resolvePane(id); err == nil {
+			id = n.Terminal
+		}
+		if id == "" {
+			return nil, nil, ctlErr{"no target"}
+		}
+		if m.meta[id] == nil {
+			m.meta[id] = map[string]string{}
+		}
+		if toks, ok := p["tokens"].(map[string]any); ok {
+			for k, v := range toks {
+				m.meta[id][k] = fmt.Sprint(v)
+			}
+		}
+		if clear, ok := p["clear"].([]any); ok {
+			for _, k := range clear {
+				delete(m.meta[id], fmt.Sprint(k))
+			}
+		}
+		return map[string]any{"ok": true}, nil, nil
 	case "server.reload_config":
 		m.reloadConfig()
 		return map[string]any{"ok": true}, nil, nil

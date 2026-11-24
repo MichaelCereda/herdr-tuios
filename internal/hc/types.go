@@ -27,6 +27,7 @@ type Foreground struct {
 // Terminal is a core terminal record.
 type Terminal struct {
 	Address    string            `json:"address"`
+	PID        int               `json:"pid"`
 	Name       *string           `json:"name"`
 	Argv       []string          `json:"argv"`
 	Cwd        string            `json:"cwd"`

@@ -133,6 +133,13 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 		}
 	case "restarted":
 		m.detach(addr) // reattach to the new shell on the next frame
+		if t := m.terms[addr]; t != nil {
+			m.maybeResume(t)
+		}
+	case "foreground":
+		if t := m.terms[addr]; t != nil {
+			m.trackAgent(t)
+		}
 	}
 	if t := m.terms[addr]; t != nil {
 		after := t.AgentState()

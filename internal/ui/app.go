@@ -96,8 +96,9 @@ type Model struct {
 	popup         *popupPane
 	panels        map[string]*panelState
 	panelFocus    string
-	closing       map[string]bool // terminals being closed: never adopt them back
-	seq           uint64          // last applied event sequence number
+	closing       map[string]bool              // terminals being closed: never adopt them back
+	seq           uint64                       // last applied event sequence number
+	meta          map[string]map[string]string // pane or space id → reported tokens
 }
 
 // New connects to the core and loads state.
@@ -110,7 +111,7 @@ func New(cfg *config.Config) (*Model, error) {
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
 		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
-		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
@@ -178,6 +179,9 @@ func (m *Model) Start() error {
 	}
 	m.adopt()
 	m.pickStartSpace()
+	for _, t := range m.terms {
+		m.maybeResume(t)
+	}
 	go func() {
 		<-m.core.Done()
 		m.post(coreLostMsg{m.core.Err()})

@@ -59,6 +59,7 @@ type Config struct {
 		MobileWidthThreshold          int           `toml:"mobile_width_threshold"`
 		MouseCapture                  *bool         `toml:"mouse_capture"`
 		CopyOnSelect                  *bool         `toml:"copy_on_select"`
+		PaneScrollbars                *bool         `toml:"pane_scrollbars"`
 		RightClickPassthroughModifier string        `toml:"right_click_passthrough_modifier"`
 		MouseScrollLines              int           `toml:"mouse_scroll_lines"`
 		ConfirmClose                  *bool         `toml:"confirm_close"`
@@ -96,6 +97,10 @@ type Config struct {
 			Agents  map[string]any `toml:"agents"`
 		} `toml:"sound"`
 	} `toml:"ui"`
+	Session struct {
+		ResumeAgentsOnRestore  *bool `toml:"resume_agents_on_restore"`
+		StartupPerAgentDelayMS int   `toml:"startup_per_agent_delay_ms"`
+	} `toml:"session"`
 	Plugins struct {
 		Disabled []string `toml:"disabled"`
 	} `toml:"plugins"`
