@@ -110,6 +110,8 @@ type Model struct {
 	attnChecked    time.Time
 	hostFg, hostBg string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
 	overlayCursor  *tea.Cursor
+	mobileScroll   int
+	mobileCmd      tea.Cmd
 }
 
 // New connects to the core and loads state.

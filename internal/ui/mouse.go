@@ -48,6 +48,9 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		if l, ok := m.overlay.(*list); ok && isClick {
 			return l.click(m, x, y, mo.Button)
 		}
+		if mo2, ok := m.overlay.(*menuOverlay); ok && isClick {
+			return mo2.click(m, x, y)
+		}
 		if isClick && mo.Button == tea.MouseLeft {
 			m.overlay = nil
 		}
@@ -57,6 +60,9 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		return m.popupMouse(msg)
 	}
 	g := &m.geo
+	if cmd, ok := m.mobileMouse(x, y, isClick && mo.Button == tea.MouseLeft, isWheel && mo.Button == tea.MouseWheelUp, isWheel && mo.Button == tea.MouseWheelDown); ok {
+		return cmd
+	}
 	if q, ps := m.panelAt(x, y); ps != nil && divDrag == nil {
 		return m.panelMouse(q, ps, msg)
 	}

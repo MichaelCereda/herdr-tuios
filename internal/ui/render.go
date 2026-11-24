@@ -33,6 +33,7 @@ type geometry struct {
 	paneArea   doc.Rect
 	paneRects  map[string]doc.Rect // node id → outer rect
 	innerRects map[string]doc.Rect // node id → terminal rect
+	gutters    map[string]bool     // node id → has a scrollbar gutter right of its terminal
 	boxed      bool
 	dividers   []doc.Divider
 	spaceRows  []hit
@@ -48,11 +49,13 @@ type geometry struct {
 		r    doc.Rect
 		addr string
 	}
-	paneW, paneH int
+	paneW, paneH              int
+	mobileSwitch, mobileClose doc.Rect
+	mobileTargets             []mobileTarget
 }
 
 func (m *Model) sync() {
-	g := geometry{paneRects: map[string]doc.Rect{}, innerRects: map[string]doc.Rect{}}
+	g := geometry{paneRects: map[string]doc.Rect{}, innerRects: map[string]doc.Rect{}, gutters: map[string]bool{}}
 	w, h := m.width, m.height
 	if w <= 0 || h <= 0 {
 		m.geo = g
@@ -80,7 +83,10 @@ func (m *Model) sync() {
 	}
 	area := doc.Rect{X: g.sidebarW, Y: 0, W: w - g.sidebarW, H: h}
 	g.tabBarY = -1
-	if showTabs || g.mobile {
+	if g.mobile { // herdr's two-row mobile header replaces the tab bar
+		area.Y += 2
+		area.H -= 2
+	} else if showTabs {
 		if m.cfg.UI.TabBarPosition == "bottom" {
 			g.tabBarY = h - 1
 			area.H--
@@ -114,8 +120,17 @@ func (m *Model) sync() {
 			if g.boxed {
 				inner = doc.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
 			}
+			n := t.Root.Find(id)
+			// herdr reserves a scrollbar gutter inside the pane unless the
+			// program is on the alternate screen (ui/panes.rs).
+			if inner.W > 4 && config.True(m.cfg.UI.PaneScrollbars, true) {
+				if p := m.panes[n.Terminal]; n == nil || p == nil || !p.AltScreen() {
+					inner.W--
+					g.gutters[id] = true
+				}
+			}
 			g.innerRects[id] = inner
-			if n := t.Root.Find(id); n != nil && n.Terminal != "" {
+			if n != nil && n.Terminal != "" {
 				visible[n.Terminal] = id
 			}
 		}
@@ -195,6 +210,13 @@ func (m *Model) View() tea.View {
 	}
 	cursor := m.drawPanes(buf)
 	m.drawModeBar(buf)
+	if g.mobile {
+		m.drawMobileHeader(buf)
+		if m.mode == modeNavigate {
+			m.drawMobileSwitcher(buf)
+			cursor = nil
+		}
+	}
 	if c := m.drawPanels(buf); c != nil || m.panelFocus != "" {
 		cursor = c
 	}
@@ -627,8 +649,8 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 		if off := p.ScrollOffset(); off > 0 {
 			textRight(buf, inner.X+inner.W, inner.Y, inner.W, fmt.Sprintf(" ↑%d ", off), uv.Style{Fg: th.PanelBg, Bg: th.Yellow})
 		}
-		if g.boxed && config.True(m.cfg.UI.PaneScrollbars, true) {
-			scrollbar(buf, r.X+r.W-1, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
+		if g.gutters[id] {
+			scrollbar(buf, inner.X+inner.W, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 		}
 		if m.sel != nil && m.sel.node == id {
 			m.drawSelection(buf, inner)

@@ -56,6 +56,20 @@ step "new workspace (ctrl+b N)" '<sleep300ms>' '<c-b>' N
 step "previous tab (ctrl+b p)" '<c-b>' p
 step "next tab (ctrl+b n)" '<c-b>' n
 step "switch tab 1 (ctrl+b 1)" '<c-b>' 1
+step "help search (ctrl+b ? /zoom)" '<sleep300ms>' '<c-b>' '?' '<sleep300ms>' / zoom
+step "close help" '<esc>' '<sleep300ms>' '<esc>'
+step "go to, working filter (w)" '<sleep300ms>' '<c-b>' g '<sleep300ms>' w
+step "go to, all (a)" a
+step "close go to" '<esc>'
+step "right-click a pane" '<sleep300ms>' "$(printf '\033[<2;60;10M\033[<2;60;10m')"
+step "close menu" '<esc>'
+step "click menu in sidebar" '<sleep300ms>' "$(printf '\033[<0;22;12M\033[<0;22;12m')"
+step "close global menu" '<esc>'
+step "right-click a space" '<sleep300ms>' "$(printf '\033[<2;5;3M\033[<2;5;3m')"
+step "close space menu" '<esc>'
+step "click tab 1" '<sleep300ms>' "$(printf '\033[<0;30;1M\033[<0;30;1m')"
+step "click tab 2" "$(printf '\033[<0;38;1M\033[<0;38;1m')"
+
 hc kill ha >/dev/null; hc kill hb >/dev/null
 XDG_CONFIG_HOME="$DEV/uih" herdr --session ui server stop >/dev/null 2>&1 || true
 HC_SESSION=$PANES hc server stop >/dev/null 2>&1 || true

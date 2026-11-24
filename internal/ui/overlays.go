@@ -39,8 +39,9 @@ func (m *Model) modal(buf uv.Screen, w, h int, title string, at *[2]int) doc.Rec
 // --- text field ---
 
 type field struct {
-	r   []rune
-	pos int
+	r        []rune
+	pos      int
+	selected bool // the whole text is selected: typing replaces it (herdr's default names)
 }
 
 func (f *field) set(s string)   { f.r, f.pos = []rune(s), len([]rune(s)) }
@@ -48,6 +49,17 @@ func (f *field) String() string { return string(f.r) }
 
 // key edits readline-style; false when the key isn't an edit.
 func (f *field) key(msg tea.KeyPressMsg) bool {
+	if f.selected {
+		f.selected = false
+		switch msg.String() {
+		case "backspace", "ctrl+h", "delete", "ctrl+d":
+			f.r, f.pos = nil, 0
+			return true
+		}
+		if msg.Text != "" && msg.Mod&(tea.ModCtrl|tea.ModAlt) == 0 {
+			f.r, f.pos = nil, 0
+		}
+	}
 	switch msg.String() {
 	case "left", "ctrl+b":
 		f.pos = max(f.pos-1, 0)
@@ -560,99 +572,4 @@ func (m *Model) menu(x, y int, items []item) {
 	}
 	l.width = w + 4
 	m.overlay = l
-}
-
-func (m *Model) globalMenu(x, y int) {
-	items := []item{
-		{label: "New space", run: func() tea.Cmd { return m.action("new_workspace", 0) }},
-		{label: "Go to…", run: func() tea.Cmd { return m.action("goto", 0) }},
-	}
-	for _, mi := range m.machines {
-		name := mi.Name
-		items = append(items, item{label: "New space on " + name, right: mi.State, run: func() tea.Cmd {
-			m.overlay = newPrompt("Folder on "+name, "~", func(folder string) {
-				if strings.HasPrefix(folder, "~") || folder == "" {
-					folder = m.remoteHome(name) + strings.TrimPrefix(folder, "~")
-				}
-				m.onMachine = name
-				m.newSpace("", folder)
-				m.onMachine = ""
-			})
-			return nil
-		}})
-	}
-	items = append(items, []item{
-		{label: "Commands…", run: func() tea.Cmd { return m.action("command_palette", 0) }},
-		{label: "Settings", run: func() tea.Cmd { return m.action("settings", 0) }},
-		{label: "Keybinds", run: func() tea.Cmd { return m.action("help", 0) }},
-		{label: "Reload config", run: func() tea.Cmd { return m.action("reload_config", 0) }},
-		{label: "Detach", run: func() tea.Cmd { return m.action("detach", 0) }},
-	}...)
-	m.menu(x, y, items)
-}
-
-func (m *Model) spaceMenu(x, y int, id string) {
-	s := m.doc.Space(id)
-	if s == nil {
-		return
-	}
-	collapse := "Collapse"
-	if m.view.Collapsed[id] {
-		collapse = "Expand"
-	}
-	items := []item{
-		{label: "Rename", run: func() tea.Cmd {
-			m.overlay = newPrompt("Rename space", s.Name, func(v string) { m.renameSpace(id, v) })
-			return nil
-		}},
-		{label: "New tab", run: func() tea.Cmd { m.switchSpace(id); return m.action("new_tab", 0) }},
-		{label: "New worktree", run: func() tea.Cmd { m.switchSpace(id); return m.action("new_worktree", 0) }},
-		{label: "Open worktree…", run: func() tea.Cmd { m.switchSpace(id); return m.action("open_worktree", 0) }},
-		{label: "Delete worktree checkout…", run: func() tea.Cmd { m.switchSpace(id); return m.action("remove_worktree", 0) }},
-		{label: collapse, run: func() tea.Cmd { m.view.Collapsed[id] = !m.view.Collapsed[id]; m.view.save(); return nil }},
-		{label: "Close", run: func() tea.Cmd { m.switchSpace(id); return m.action("close_workspace", 0) }},
-	}
-	items = append(items, m.pluginMenuItems("workspace")...)
-	m.menu(x, y, items)
-}
-
-func (m *Model) tabMenu(x, y int, id string) {
-	items := []item{
-		{label: "New tab", run: func() tea.Cmd { return m.action("new_tab", 0) }},
-		{label: "Rename", run: func() tea.Cmd { m.switchTab(id); return m.action("rename_tab", 0) }},
-		{label: "Close", run: func() tea.Cmd { m.switchTab(id); return m.action("close_tab", 0) }},
-	}
-	items = append(items, m.pluginMenuItems("tab")...)
-	m.menu(x, y, items)
-}
-
-func (m *Model) paneMenu(x, y int, id string) {
-	t := m.tab()
-	if t == nil {
-		return
-	}
-	n := t.Root.Find(id)
-	if n == nil {
-		return
-	}
-	tid := t.ID
-	items := []item{
-		{label: "Rename", run: func() tea.Cmd { m.setFocus(tid, id); return m.action("rename_pane", 0) }},
-	}
-	if n.Title != "" {
-		items = append(items, item{label: "Clear name", run: func() tea.Cmd { m.renamePane(tid, id, ""); return nil }})
-	}
-	if fn := m.focusedNode(); fn != nil && fn.ID != id {
-		fid := fn.ID
-		items = append(items, item{label: "Swap with focused", run: func() tea.Cmd { m.swapNodes(tid, fid, id); return nil }})
-	}
-	items = append(items,
-		item{label: "Split right", run: func() tea.Cmd { m.setFocus(tid, id); m.split(doc.Row); return nil }},
-		item{label: "Split down", run: func() tea.Cmd { m.setFocus(tid, id); m.split(doc.Column); return nil }},
-		item{label: "Zoom", run: func() tea.Cmd { m.setFocus(tid, id); m.toggleZoom(); return nil }},
-		item{label: "Copy mode", run: func() tea.Cmd { m.setFocus(tid, id); m.enterCopy(); return nil }},
-		item{label: "Close", run: func() tea.Cmd { m.closeNode(tid, id); return nil }},
-	)
-	items = append(items, m.pluginMenuItems("pane")...)
-	m.menu(x, y, items)
 }

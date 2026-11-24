@@ -292,7 +292,7 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 		m.overlay = newGoto(m)
 	case "new_workspace":
 		if m.cfg.UI.PromptNewWorkspaceName {
-			m.overlay = newPrompt("New space", "", func(v string) { m.newSpace(v, m.startDir) })
+			m.overlay = newPrompt("new workspace", "", func(v string) { m.newSpace(v, m.startDir) })
 		} else {
 			m.newSpace("", m.startDir)
 		}
@@ -305,7 +305,7 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 	case "rename_workspace":
 		if s != nil {
 			id := s.ID
-			m.overlay = newPrompt("Rename space", s.Name, func(v string) { m.renameSpace(id, v) })
+			m.overlay = newPrompt("rename workspace", s.Name, func(v string) { m.renameSpace(id, v) })
 		}
 	case "close_workspace":
 		if s != nil {
@@ -332,7 +332,18 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 		}
 	case "new_tab":
 		if config.True(m.cfg.UI.PromptNewTabName, true) {
-			m.overlay = newPrompt("New tab", "", func(v string) { m.newTab(v) })
+			def := "1"
+			if s != nil {
+				def = fmt.Sprint(len(s.Tabs) + 1)
+			}
+			pr := newPrompt("new tab", def, func(v string) {
+				if v == def {
+					v = "" // the default number is not a name (herdr's default_name)
+				}
+				m.newTab(v)
+			})
+			pr.f.selected = true
+			m.overlay = pr
 		} else {
 			m.newTab("")
 		}

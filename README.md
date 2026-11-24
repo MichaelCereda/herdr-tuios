@@ -103,15 +103,30 @@ herdr-tuios api call workspace.list
 | persistence across detach / restart | herdr-core keeps programs running; after a reboot kept terminals come back as shells and claude / codex / opencode are resumed (`[session] resume_agents_on_restore`) |
 | agent states, done/seen, sidebar agents (grouped/priority) | yes: the program's OSC 7501 report, else its screen read with tuios's harness manifests (overrides in `~/.config/herdr-tuios/agent-detection/`) |
 | notifications: in-app, terminal, system, sounds | yes |
-| help, go to, settings, context and global menus, confirm | yes |
+| help, go to, settings, context and global menus, confirm, mobile layout | yes |
 | copy mode, edit scrollback, mouse selection, links | yes |
 | worktrees (new, open, remove; nested in the sidebar) | yes |
 | popups and `[[keys.command]]` | yes |
 | several machines in one sidebar, `--remote` | yes, through `hc machine` |
 | plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
-| CLI / socket API | the common subset, herdr's names |
+| CLI / socket API | all of herdr's methods and CLI grammar; herdr's own `herdr` CLI drives herdr-tuios (`HERDR_SOCKET_PATH`) |
 | sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
 | kitty graphics (`[terminal] kitty_graphics`) | yes, as Unicode placeholders: images are re-registered in the outer terminal (kitty, Ghostty, WezTerm) and scroll and clip with the text |
+
+### Checked side by side with herdr-tui
+
+`tools/parity/` runs both programs on fresh, isolated state and compares:
+
+- **Screens**: `ui_compare.sh` types the same 42 keystroke and mouse steps
+  into herdr 0.9.5 and herdr-tuios (splits, tabs, workspaces, help and its
+  search, go to and its filters, settings, navigate/resize/copy modes, rename,
+  close, pane/space/global menus, tab clicks). At 60x20 (herdr's mobile
+  layout), 96x24 and 140x40 every screen line and every visible cell's
+  colour is identical (`ui_diff.py`, `style_diff.py`).
+- **API**: `compare.py` sends 66 socket API steps to both; outcome, result
+  type and fields match on all 66, with herdr's CLI or herdr-tuios's.
+- **CLI**: `record.py` / `diff_requests.py`: herdr-tuios's CLI sends the same
+  request as herdr's for all 92 command forms in `cli-cases.txt`.
 
 ### Checked side by side with the desktop app
 
