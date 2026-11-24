@@ -628,12 +628,28 @@ func (m *Model) globalMenu(x, y int) {
 	items := []item{
 		{label: "New space", run: func() tea.Cmd { return m.action("new_workspace", 0) }},
 		{label: "Go to…", run: func() tea.Cmd { return m.action("goto", 0) }},
+	}
+	for _, mi := range m.machines {
+		name := mi.Name
+		items = append(items, item{label: "New space on " + name, right: mi.State, run: func() tea.Cmd {
+			m.overlay = newPrompt("Folder on "+name, "~", func(folder string) {
+				if strings.HasPrefix(folder, "~") || folder == "" {
+					folder = m.remoteHome(name) + strings.TrimPrefix(folder, "~")
+				}
+				m.onMachine = name
+				m.newSpace("", folder)
+				m.onMachine = ""
+			})
+			return nil
+		}})
+	}
+	items = append(items, []item{
 		{label: "Commands…", run: func() tea.Cmd { return m.action("command_palette", 0) }},
 		{label: "Settings", run: func() tea.Cmd { return m.action("settings", 0) }},
 		{label: "Keybinds", run: func() tea.Cmd { return m.action("help", 0) }},
 		{label: "Reload config", run: func() tea.Cmd { return m.action("reload_config", 0) }},
 		{label: "Detach", run: func() tea.Cmd { return m.action("detach", 0) }},
-	}
+	}...)
 	m.menu(x, y, items)
 }
 

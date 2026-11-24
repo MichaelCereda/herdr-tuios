@@ -19,6 +19,10 @@ import (
 // terminal labeled for its space and tab.
 func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd string, extra map[string]string) (string, error) {
 	labels := map[string]string{"herdr.space": space.ID, "herdr.tab": tab.ID, "herdr.seen": "0", "where": where(space, tab)}
+	machine := m.machineOf(space.ID)
+	if _, known := m.origin[space.ID]; !known {
+		machine = m.onMachine
+	}
 	for k, v := range extra {
 		if v == "" {
 			delete(labels, k)
@@ -32,9 +36,14 @@ func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd s
 			// Programs in panes can drive this app: `herdr-tuios pane split` etc.
 			"HERDR_TUIOS": "1", "HERDR_SOCKET_PATH": ControlSocket(), "HERDR_BIN_PATH": selfPath()},
 	}
+	if machine != "" {
+		params["on"] = machine
+		delete(params["env"].(map[string]string), "HERDR_SOCKET_PATH") // that socket is here, not there
+		delete(params["env"].(map[string]string), "HERDR_BIN_PATH")
+	}
 	if len(argv) > 0 {
 		params["argv"] = argv
-	} else if sh := m.shellArgv(); len(sh) > 0 {
+	} else if sh := m.shellArgv(); len(sh) > 0 && machine == "" {
 		params["argv"] = sh
 	}
 	if m.geo.paneW > 0 {
@@ -126,6 +135,7 @@ func (m *Model) newSpace(name, folder string) {
 	m.view.Active = sid
 	m.view.Tabs[sid] = tid
 	m.view.touch(sid)
+	m.emit("workspace.created", map[string]any{"workspace_id": sid, "cwd": folder, "label": name})
 	m.addPane(sid, tid, "", doc.Row, nil, folder)
 }
 
@@ -149,6 +159,7 @@ func (m *Model) newTab(name string) {
 		return
 	}
 	m.view.Tabs[s.ID] = tid
+	m.emit("tab.created", map[string]any{"workspace_id": s.ID, "tab_id": tid, "label": name})
 	m.addPane(s.ID, tid, "", doc.Row, nil, cwd)
 }
 
@@ -195,6 +206,7 @@ func (m *Model) addPane(spaceID, tabID, from, axis string, argv []string, cwd st
 	m.view.Focus[tabID] = p.ID
 	m.view.save()
 	m.terms[addr] = &hc.Terminal{Address: addr, State: "live", Labels: map[string]string{"herdr.space": spaceID, "herdr.tab": tabID}}
+	m.emit("pane.created", map[string]any{"pane_id": addr, "workspace_id": spaceID, "tab_id": tabID, "cwd": cwd})
 	return p.ID
 }
 
@@ -222,6 +234,7 @@ func (m *Model) closeNode(tabID, nodeID string) {
 		return
 	}
 	addr := n.Terminal
+	m.emit("pane.closed", map[string]any{"pane_id": addr, "tab_id": tabID})
 	m.removeTerminalFromDoc(addr)
 	if addr != "" {
 		m.detach(addr)
@@ -278,6 +291,7 @@ func (m *Model) closeTab(tabID string) {
 		}
 		return false
 	})
+	m.emit("tab.closed", map[string]any{"tab_id": tabID})
 	m.killAll(addrs)
 }
 
@@ -299,6 +313,7 @@ func (m *Model) closeSpace(spaceID string) {
 		d.RemoveSpace(spaceID)
 		return true
 	})
+	m.emit("workspace.closed", map[string]any{"workspace_id": spaceID})
 	m.killAll(addrs)
 	if m.view.Active == spaceID && len(m.doc.Spaces) > 0 {
 		m.view.Active = m.doc.Spaces[0].ID
@@ -321,6 +336,11 @@ func (m *Model) detach(addr string) {
 		p.Detach()
 		delete(m.panes, addr)
 	}
+}
+
+// emit tells plugins hooked on a herdr event.
+func (m *Model) emit(name string, data map[string]any) {
+	m.plugins.Event(name, data, m.pluginEnv(nil))
 }
 
 func (m *Model) renameSpace(id, name string) {
@@ -391,6 +411,7 @@ func (m *Model) switchSpace(id string) {
 	m.view.Active = id
 	m.view.touch(id)
 	m.view.save()
+	m.emit("workspace.focused", map[string]any{"workspace_id": id})
 	if n := m.focusedNode(); n != nil {
 		m.markSeen(n.Terminal)
 	}
@@ -403,6 +424,7 @@ func (m *Model) switchTab(id string) {
 	}
 	m.view.Tabs[s.ID] = id
 	m.view.save()
+	m.emit("tab.focused", map[string]any{"workspace_id": s.ID, "tab_id": id})
 	if n := m.focusedNode(); n != nil {
 		m.markSeen(n.Terminal)
 	}

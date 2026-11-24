@@ -33,8 +33,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case eventMsg:
 		return m, m.onEvent(&msg.ev)
 	case docMsg:
-		if msg.ver > m.docVer {
-			m.doc, m.docVer = msg.d, msg.ver
+		if old := m.docs[msg.machine]; old == nil || msg.ver > old.ver {
+			m.docs[msg.machine] = &machineDoc{msg.d, msg.ver}
+			m.rebuild()
 			m.adopt()
 		}
 	case coreLostMsg:
@@ -93,7 +94,10 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 			t := ev.Params.Terminals[i]
 			m.terms[t.Address] = &t
 		}
-		m.fetchDocAsync()
+		m.loadMachines()
+		for _, name := range m.machineNames() {
+			m.fetchDocAsync(name)
+		}
 		return nil
 	}
 	if ev.Method != "event" {
@@ -103,8 +107,8 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	if t := m.terms[ev.Params.Terminal]; t != nil {
 		before = t.AgentState()
 	}
-	if name := hc.Apply(m.terms, ev); name == doc.Name && ev.Params.Machine == "" {
-		m.fetchDocAsync()
+	if name := hc.Apply(m.terms, ev); name == doc.Name {
+		m.fetchDocAsync(ev.Params.Machine)
 		return nil
 	}
 	addr := ev.Params.Terminal
@@ -114,6 +118,7 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	case "finished", "removed":
 		// Its program ended: the pane goes, as in herdr.
 		if _, _, n := m.doc.FindTerminal(addr); n != nil {
+			m.emit("pane.exited", map[string]any{"pane_id": addr})
 			m.detach(addr)
 			m.removeTerminalFromDoc(addr)
 		}

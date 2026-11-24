@@ -267,10 +267,25 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	// Spaces.
 	text(buf, 1, 0, sw-1, "spaces", head)
 	y := 2
+	lastMachine := ""
 	for i, row := range m.sidebarSpaces() {
 		s := row.s
 		if y >= split-2 {
 			break
+		}
+		if mach := m.machineOf(s.ID); mach != lastMachine {
+			lastMachine = mach
+			label := "◆ " + mach
+			for _, mi := range m.machines {
+				if mi.Name == mach && mi.State != "" && mi.State != "connected" {
+					label += " · " + mi.State
+				}
+			}
+			text(buf, 1, y, sw-2, label, uv.Style{Fg: th.Accent, Bg: bg})
+			y++
+			if y >= split-2 {
+				break
+			}
 		}
 		active := s.ID == m.view.Active
 		rowBg := bg

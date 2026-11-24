@@ -3,11 +3,9 @@ package ui
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,8 +23,9 @@ type (
 	redrawMsg struct{}
 	eventMsg  struct{ ev hc.Event }
 	docMsg    struct {
-		d   *doc.Document
-		ver uint64
+		machine string
+		d       *doc.Document
+		ver     uint64
 	}
 	coreLostMsg struct{ err error }
 	toastMsg    struct{ t toast }
@@ -64,11 +63,14 @@ type Model struct {
 	send    func(tea.Msg)
 	plugins *plugin.Manager
 
-	terms  map[string]*hc.Terminal
-	doc    *doc.Document
-	docVer uint64
-	view   *viewState
-	panes  map[string]*pane.Pane // attached, by terminal address
+	terms     map[string]*hc.Terminal
+	doc       *doc.Document          // every machine's spaces, terminals qualified (rohan/t7)
+	docs      map[string]*machineDoc // per machine ("" is this one), machine-local ids
+	origin    map[string]string      // space id → machine
+	machines  []machineInfo
+	onMachine string // where new spaces go
+	view      *viewState
+	panes     map[string]*pane.Pane // attached, by terminal address
 
 	width, height int
 	mode          mode
@@ -104,6 +106,7 @@ func New(cfg *config.Config) (*Model, error) {
 	m := &Model{
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
+		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
 		view: loadView(), panels: map[string]*panelState{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
@@ -162,6 +165,7 @@ func (m *Model) Start() error {
 		m.terms[t.Address] = &t
 	}
 	go m.readEvents(stream)
+	m.loadMachines()
 	if err := m.fetchDoc(); err != nil {
 		return err
 	}
@@ -210,70 +214,12 @@ func indexByte(b []byte, c byte) int {
 	return -1
 }
 
-func (m *Model) fetchDoc() error {
-	var res struct {
-		Value   json.RawMessage `json:"value"`
-		Version uint64          `json:"version"`
-	}
-	if err := m.core.Call("doc.get", map[string]any{"name": doc.Name}, &res); err != nil {
-		return err
-	}
-	d, err := doc.Parse(res.Value)
-	if err != nil {
-		return err
-	}
-	m.doc, m.docVer = d, res.Version
-	return nil
-}
-
-func (m *Model) fetchDocAsync() {
-	go func() {
-		var res struct {
-			Value   json.RawMessage `json:"value"`
-			Version uint64          `json:"version"`
-		}
-		if m.core.Call("doc.get", map[string]any{"name": doc.Name}, &res) != nil {
-			return
-		}
-		if d, err := doc.Parse(res.Value); err == nil {
-			m.post(docMsg{d, res.Version})
-		}
-	}()
-}
-
-// mutate changes the shared document with compare-and-swap, re-reading and
-// re-applying fn on conflict. fn must be safe to run on a fresh copy.
-func (m *Model) mutate(fn func(d *doc.Document) bool) error {
-	for try := 0; try < 4; try++ {
-		d := m.doc.Clone()
-		if !fn(d) {
-			return nil
-		}
-		var res struct {
-			Version uint64 `json:"version"`
-		}
-		err := m.core.Call("doc.set", map[string]any{"name": doc.Name, "value": d, "version": m.docVer}, &res)
-		if err == nil {
-			m.doc, m.docVer = d, res.Version
-			return nil
-		}
-		var rpc *hc.RPCError
-		if !errors.As(err, &rpc) || rpc.Data.Kind != "conflict" {
-			return err
-		}
-		if err := m.fetchDoc(); err != nil {
-			return err
-		}
-	}
-	return errors.New("the shared layout kept changing; try again")
-}
-
 // adopt puts terminals that carry a space/tab label but aren't shown into
 // their tab, as the desktop app does.
 func (m *Model) adopt() {
 	var orphans []*hc.Terminal
 	for _, t := range m.terms {
-		if t.State != "live" || t.Label("herdr.space") == "" || strings.Contains(t.Address, "/") {
+		if t.State != "live" || t.Label("herdr.space") == "" {
 			continue
 		}
 		if _, _, n := m.doc.FindTerminal(t.Address); n == nil {
@@ -400,6 +346,7 @@ func (m *Model) setFocus(tabID, nodeID string) {
 				p.Focus(true)
 			}
 			m.markSeen(n.Terminal)
+			m.emit("pane.focused", map[string]any{"pane_id": n.Terminal, "tab_id": tabID})
 		}
 	}
 	m.view.save()

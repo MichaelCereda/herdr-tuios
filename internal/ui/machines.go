@@ -1,0 +1,235 @@
+package ui
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"herdr-tuios/internal/doc"
+	"herdr-tuios/internal/hc"
+)
+
+// Each machine's core keeps its own `herdr-app` document with its own
+// terminal ids. Like the desktop app, this view merges them: a remote
+// space's terminals read as `rohan/t7`, and writes go back to the machine
+// that owns the space, with local ids.
+
+type machineDoc struct {
+	d   *doc.Document
+	ver uint64
+}
+
+type machineInfo struct {
+	Name  string `json:"name"`
+	Host  string `json:"host"`
+	State string `json:"state"`
+}
+
+func (m *Model) loadMachines() {
+	var res struct {
+		Machines []machineInfo `json:"machines"`
+	}
+	if m.core.Call("machine.list", nil, &res) == nil {
+		m.machines = res.Machines
+	}
+}
+
+func (m *Model) machineNames() []string {
+	out := []string{""}
+	for _, x := range m.machines {
+		out = append(out, x.Name)
+	}
+	return out
+}
+
+func mapTerminals(d *doc.Document, fn func(string) string) {
+	for _, s := range d.Spaces {
+		for _, t := range s.Tabs {
+			t.Root.Walk(func(n, _ *doc.Node) {
+				if n.Terminal != "" {
+					n.Terminal = fn(n.Terminal)
+				}
+			})
+		}
+	}
+}
+
+func qualifier(machine string) func(string) string {
+	return func(id string) string {
+		if machine == "" || strings.Contains(id, "/") {
+			return id
+		}
+		return machine + "/" + id
+	}
+}
+
+func unqualifier(machine string) func(string) string {
+	return func(id string) string {
+		if machine == "" {
+			return id
+		}
+		return strings.TrimPrefix(id, machine+"/")
+	}
+}
+
+// rebuild merges the machines' documents into m.doc.
+func (m *Model) rebuild() {
+	merged := &doc.Document{}
+	if local := m.docs[""]; local != nil {
+		merged.Extra = local.d.Extra
+	}
+	m.origin = map[string]string{}
+	for _, name := range m.machineNames() {
+		md := m.docs[name]
+		if md == nil {
+			continue
+		}
+		c := md.d.Clone()
+		mapTerminals(c, qualifier(name))
+		for _, s := range c.Spaces {
+			if _, dup := m.origin[s.ID]; dup {
+				continue
+			}
+			m.origin[s.ID] = name
+			merged.Spaces = append(merged.Spaces, s)
+		}
+	}
+	m.doc = merged
+}
+
+func (m *Model) getDoc(machine string) (*machineDoc, error) {
+	var res struct {
+		Value   json.RawMessage `json:"value"`
+		Version uint64          `json:"version"`
+	}
+	params := map[string]any{"name": doc.Name}
+	if machine != "" {
+		params["on"] = machine
+	}
+	if err := m.core.Call("doc.get", params, &res); err != nil {
+		return nil, err
+	}
+	d, err := doc.Parse(res.Value)
+	if err != nil {
+		return nil, err
+	}
+	return &machineDoc{d, res.Version}, nil
+}
+
+// fetchDoc reads every machine's document (a machine that can't answer
+// keeps what was last read).
+func (m *Model) fetchDoc() error {
+	for _, name := range m.machineNames() {
+		md, err := m.getDoc(name)
+		if err != nil {
+			if name == "" {
+				return err
+			}
+			continue
+		}
+		m.docs[name] = md
+	}
+	m.rebuild()
+	return nil
+}
+
+func (m *Model) fetchDocAsync(machine string) {
+	go func() {
+		if md, err := m.getDoc(machine); err == nil {
+			m.post(docMsg{machine, md.d, md.ver})
+		}
+	}()
+}
+
+// mutate changes the shared layout with compare-and-swap, re-reading and
+// re-applying fn on conflict. fn sees the merged document and must be safe
+// to run again on a fresh copy.
+func (m *Model) mutate(fn func(d *doc.Document) bool) error {
+	for try := 0; try < 4; try++ {
+		merged := m.doc.Clone()
+		if !fn(merged) {
+			return nil
+		}
+		conflict, err := m.write(merged)
+		if err == nil {
+			return nil
+		}
+		if !conflict {
+			return err
+		}
+		if err := m.fetchDoc(); err != nil {
+			return err
+		}
+	}
+	return errors.New("the shared layout kept changing; try again")
+}
+
+// write splits the merged document by machine and saves what changed.
+func (m *Model) write(merged *doc.Document) (conflict bool, err error) {
+	parts := map[string]*doc.Document{}
+	for _, name := range m.machineNames() {
+		base := &doc.Document{}
+		if md := m.docs[name]; md != nil {
+			base.Extra = md.d.Extra
+		}
+		parts[name] = base
+	}
+	for _, s := range merged.Spaces {
+		owner, ok := m.origin[s.ID]
+		if !ok {
+			owner = m.onMachine
+		}
+		if parts[owner] == nil {
+			owner = ""
+		}
+		parts[owner].Spaces = append(parts[owner].Spaces, s)
+	}
+	for _, name := range m.machineNames() {
+		d := parts[name]
+		mapTerminals(d, unqualifier(name))
+		old := m.docs[name]
+		if old != nil {
+			a, _ := json.Marshal(old.d)
+			b, _ := json.Marshal(d)
+			if string(a) == string(b) {
+				continue
+			}
+		} else if len(d.Spaces) == 0 {
+			continue
+		}
+		var ver uint64
+		if old != nil {
+			ver = old.ver
+		}
+		params := map[string]any{"name": doc.Name, "value": d, "version": ver}
+		if name != "" {
+			params["on"] = name
+		}
+		var res struct {
+			Version uint64 `json:"version"`
+		}
+		if err := m.core.Call("doc.set", params, &res); err != nil {
+			var rpc *hc.RPCError
+			return errors.As(err, &rpc) && rpc.Data.Kind == "conflict", err
+		}
+		m.docs[name] = &machineDoc{d, res.Version}
+	}
+	m.rebuild()
+	return false, nil
+}
+
+// machineOf is the machine a space lives on ("" here).
+func (m *Model) machineOf(spaceID string) string { return m.origin[spaceID] }
+
+// remoteHome is $HOME on a machine.
+func (m *Model) remoteHome(machine string) string {
+	var res struct {
+		Stdout string `json:"stdout"`
+	}
+	if m.core.Call("machine.exec", map[string]any{"on": machine, "line": "printf %s \"$HOME\""}, &res) != nil {
+		return ""
+	}
+	b, _ := base64.StdEncoding.DecodeString(res.Stdout)
+	return string(b)
+}

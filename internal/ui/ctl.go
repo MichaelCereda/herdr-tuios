@@ -286,7 +286,9 @@ func (m *Model) ctl(method string, p params) (any, tea.Cmd, error) {
 			cwd = m.startDir
 		}
 		prev := m.view.Active
+		m.onMachine = p.s("machine")
 		m.newSpace(p.s("label"), cwd)
+		m.onMachine = ""
 		id := m.view.Active
 		if !p.b("focus", true) {
 			m.view.Active = prev

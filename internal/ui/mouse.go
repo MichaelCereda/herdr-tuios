@@ -27,6 +27,7 @@ var (
 	lastClick   time.Time
 	lastClickAt [2]int
 	divDrag     *dragDivider
+	sideDrag    bool
 )
 
 func in(h hit, x, y int) bool { return h.y == y && x >= h.x0 && x < h.x1 && h.id != "" }
@@ -59,6 +60,22 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	if isClick && x >= g.sidebarW {
 		m.panelFocus = ""
+	}
+
+	// Sidebar edge drag.
+	if sideDrag {
+		if isMotion && x > 4 {
+			m.view.SidebarWidth = min(max(x+1, m.cfg.UI.SidebarMinWidth), m.cfg.UI.SidebarMaxWidth)
+		}
+		if isRelease {
+			sideDrag = false
+			m.view.save()
+		}
+		return nil
+	}
+	if isClick && mo.Button == tea.MouseLeft && g.sidebarW > 0 && !g.compact && x == g.sidebarW-1 {
+		sideDrag = true
+		return nil
 	}
 
 	// Divider drag.

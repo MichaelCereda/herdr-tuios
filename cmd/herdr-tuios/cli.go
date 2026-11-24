@@ -189,7 +189,7 @@ func cli(args []string) int {
 		case "list":
 			return out(call("workspace.list", nil))
 		case "create":
-			p["cwd"], p["label"] = f.kv["cwd"], f.kv["label"]
+			p["cwd"], p["label"], p["machine"] = f.kv["cwd"], f.kv["label"], f.kv["machine"]
 			if p["cwd"] == "" {
 				p["cwd"], _ = os.Getwd()
 			}

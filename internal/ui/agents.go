@@ -234,7 +234,16 @@ func (m *Model) sidebarSpaces() []spaceRow {
 		}
 	}
 	var out []spaceRow
-	for _, s := range m.doc.Spaces {
+	// This machine's spaces first, then each other machine's.
+	ordered := make([]*doc.Space, 0, len(m.doc.Spaces))
+	for _, name := range m.machineNames() {
+		for _, s := range m.doc.Spaces {
+			if m.machineOf(s.ID) == name {
+				ordered = append(ordered, s)
+			}
+		}
+	}
+	for _, s := range ordered {
 		if isKid[s.ID] {
 			continue
 		}
