@@ -113,6 +113,15 @@ herdr-tuios api call workspace.list
 | sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
 | kitty graphics (`[terminal] kitty_graphics`) | yes, as Unicode placeholders: images are re-registered in the outer terminal (kitty, Ghostty, WezTerm) and scroll and clip with the text |
 
+### Checked side by side with the desktop app
+
+A desktop app window and herdr-tuios on one (isolated) core: both list the
+same spaces, tabs and panes, including another machine's; a tab and split
+made in the desktop appear in the TUI, a rename, split and tab close made in
+the TUI appear in the desktop; an agent's finished turn shows as done in
+both, and focusing it in the TUI clears it in the desktop (`herdr.seen`).
+Your desktop document round-trips through herdr-tuios without losing a field.
+
 ## Development
 
 Tests and manual runs use isolated cores — never your real one:
