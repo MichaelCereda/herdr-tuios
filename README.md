@@ -99,7 +99,7 @@ herdr-tuios api call workspace.list
 | herdr | herdr-tuios |
 |---|---|
 | spaces, tabs, BSP splits, zoom, swap, resize, rename | yes (shared with the desktop app) |
-| persistence across detach / restart | herdr-core keeps programs running; kept terminals come back as shells after a reboot |
+| persistence across detach / restart | herdr-core keeps programs running; after a reboot kept terminals come back as shells and claude / codex / opencode are resumed (`[session] resume_agents_on_restore`) |
 | agent states, done/seen, sidebar agents (grouped/priority) | yes, from the core's OSC 7501 status |
 | notifications: in-app, terminal, system, sounds | yes |
 | help, go to, settings, context and global menus, confirm | yes |
@@ -109,7 +109,8 @@ herdr-tuios api call workspace.list
 | several machines in one sidebar, `--remote` | yes, through `hc machine` |
 | plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
 | CLI / socket API | the common subset, herdr's names |
-| not (yet) | agent resume after a reboot (`claude --resume`), kitty graphics passthrough, custom sidebar row tokens, pane metadata reports, scrollbars |
+| sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
+| not (yet) | kitty graphics passthrough to the outer terminal; screen-based agent detection (status comes from programs that report OSC 7501) |
 
 ## Development
 
