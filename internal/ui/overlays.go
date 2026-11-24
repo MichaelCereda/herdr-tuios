@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"fmt"
 	"image/color"
 	"sort"
 	"strings"
@@ -140,11 +139,13 @@ func newPrompt(title, value string, ok func(string)) *prompt {
 
 func (p *prompt) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 	switch msg.String() {
-	case "esc", "ctrl+c":
+	case "esc":
 		m.overlay = nil
 		if p.cancel != nil {
 			p.cancel()
 		}
+	case "ctrl+c": // as herdr: clear
+		p.f.set("")
 	case "enter":
 		m.overlay = nil
 		p.ok(strings.TrimSpace(p.f.String()))
@@ -156,11 +157,34 @@ func (p *prompt) key(m *Model, msg tea.KeyPressMsg) tea.Cmd {
 
 func (p *prompt) paste(_ *Model, s string) { p.f.insert(s) }
 
+// draw is herdr's rename overlay: 56×7, title, an input strip, buttons.
 func (p *prompt) draw(m *Model, buf uv.Screen) {
 	th := &m.theme
-	r := m.modal(buf, 54, 5, p.title, nil)
-	p.f.draw(buf, r.X, r.Y+1, r.W, uv.Style{Fg: th.Text, Bg: th.SidebarBg}, th.Accent)
-	textRight(buf, r.X+r.W, r.Y+r.H, r.W, " enter ok · esc cancel ", uv.Style{Fg: th.Muted, Bg: th.SidebarBg})
+	q, ok := m.popupRect(56, 7, 4)
+	if !ok {
+		return
+	}
+	i := m.panel(buf, q)
+	text(buf, i.X, i.Y, i.W, strings.ToLower(p.title), uv.Style{Fg: th.Text, Bg: th.PanelBg, Attrs: uv.AttrBold})
+	for x := i.X; x < i.X+i.W; x++ {
+		buf.SetCell(x, i.Y+2, &uv.Cell{Content: " ", Width: 1, Style: uv.Style{Fg: th.Text, Bg: th.Surface0}})
+	}
+	p.f.draw(buf, i.X+1, i.Y+2, i.W-1, uv.Style{Fg: th.Text, Bg: th.Surface0}, th.Text)
+	ws, gap := []int{8, 10, 12}, 2
+	x := i.X + (i.W-(8+10+12+2*gap))/2
+	y := i.Y + min(3, i.H-1)
+	for n, b := range []string{" ↵ save ", " ^c clear ", " esc cancel "} {
+		st := uv.Style{Fg: th.Text, Bg: th.Surface0, Attrs: uv.AttrBold}
+		if n == 0 {
+			st = uv.Style{Fg: th.AccentForeground(), Bg: th.Accent, Attrs: uv.AttrBold}
+		}
+		for k := 0; k < ws[n]; k++ {
+			buf.SetCell(x+k, y, &uv.Cell{Content: " ", Width: 1, Style: st})
+		}
+		lw := ansi.StringWidth(b)
+		text(buf, x+(ws[n]-lw)/2, y, lw, b, st)
+		x += ws[n] + gap
+	}
 }
 
 // --- confirm ---
@@ -196,8 +220,8 @@ func (c *confirm) draw(m *Model, buf uv.Screen) {
 	w := max(ansi.StringWidth(c.title), ansi.StringWidth(c.detail)) + 8
 	r := m.modal(buf, max(w, 36), 6, "Confirm", nil)
 	text(buf, r.X, r.Y+1, r.W, c.title, uv.Style{Fg: th.Text, Bg: th.SidebarBg, Attrs: uv.AttrBold})
-	text(buf, r.X, r.Y+2, r.W, c.detail, uv.Style{Fg: th.Muted, Bg: th.SidebarBg})
-	textRight(buf, r.X+r.W, r.Y+r.H, r.W, " y/enter yes · n/esc no ", uv.Style{Fg: th.Muted, Bg: th.SidebarBg})
+	text(buf, r.X, r.Y+2, r.W, c.detail, uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
+	textRight(buf, r.X+r.W, r.Y+r.H, r.W, " y/enter yes · n/esc no ", uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
 }
 
 // --- lists: help, goto, palette, menus, pickers ---
@@ -207,6 +231,8 @@ type item struct {
 	state                       string // agent state for colour
 	run                         func() tea.Cmd
 	words                       string
+	foot                        []string // lines shown under the list while selected
+	mark                        string   // replaces the state glyph (go to: ◆ for here)
 }
 
 type list struct {
@@ -225,6 +251,7 @@ type list struct {
 	rowY      map[int]int // shown index → screen row, from the last draw
 	box       doc.Rect
 	cancel    func()
+	bottom    string // hint on the last line
 }
 
 func (l *list) refilter() {
@@ -335,7 +362,7 @@ func (l *list) draw(m *Model, buf uv.Screen) {
 	if l.at == nil {
 		// search line
 		label := "› "
-		st := uv.Style{Fg: th.Muted, Bg: bg}
+		st := uv.Style{Fg: th.Overlay0, Bg: bg}
 		text(buf, r.X, r.Y, 2, label, st)
 		if l.searching || !l.slash {
 			l.search.draw(buf, r.X+2, r.Y, r.W-2, uv.Style{Fg: th.Text, Bg: bg}, th.Accent)
@@ -349,6 +376,28 @@ func (l *list) draw(m *Model, buf uv.Screen) {
 		y0 += 2
 		rows -= 3
 	}
+	foot := 0
+	if l.sel >= 0 && l.sel < len(l.shown) {
+		foot = len(l.items[l.shown[l.sel]].foot)
+	}
+	if l.bottom != "" {
+		foot++
+	}
+	if foot > 0 && l.at == nil {
+		rows -= foot + 1
+		fy := r.Y + r.H - foot
+		for x := r.X - 1; x < r.X+r.W+1; x++ {
+			buf.SetCell(x, fy-1, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.SurfaceDim, Bg: bg}})
+		}
+		if l.sel >= 0 && l.sel < len(l.shown) {
+			for i, f := range l.items[l.shown[l.sel]].foot {
+				text(buf, r.X, fy+i, r.W, f, uv.Style{Fg: th.Overlay0, Bg: bg})
+			}
+		}
+		if l.bottom != "" {
+			text(buf, r.X, r.Y+r.H-1, r.W, l.bottom, uv.Style{Fg: th.Overlay0, Bg: bg})
+		}
+	}
 	if l.sel < l.top {
 		l.top = l.sel
 	}
@@ -360,7 +409,7 @@ func (l *list) draw(m *Model, buf uv.Screen) {
 	for i := l.top; i < len(l.shown) && y < y0+rows; i++ {
 		it := l.items[l.shown[i]]
 		if it.group != "" && it.group != lastGroup && l.at == nil {
-			text(buf, r.X, y, r.W, it.group, uv.Style{Fg: th.Muted, Bg: bg, Attrs: uv.AttrBold})
+			text(buf, r.X, y, r.W, it.group, uv.Style{Fg: th.Overlay0, Bg: bg, Attrs: uv.AttrBold})
 			lastGroup = it.group
 			y++
 			if y >= y0+rows {
@@ -374,22 +423,26 @@ func (l *list) draw(m *Model, buf uv.Screen) {
 			fill(buf, uv.Rect(r.X-1, y, r.W+2, 1), rowBg)
 		}
 		x := r.X
-		if it.state != "" {
-			text(buf, x, y, 1, stateGlyph(it.state, m.cfg.UI.StatusIndicators), uv.Style{Fg: th.stateColor(it.state), Bg: rowBg})
+		if it.mark != "" {
+			x += text(buf, x, y, r.W, it.mark, uv.Style{Fg: th.Overlay0, Bg: rowBg})
+		}
+		if it.state != "" || it.mark != "" {
+			glyph := stateGlyph(it.state, m.cfg.UI.StatusIndicators)
+			text(buf, x, y, 1, glyph, uv.Style{Fg: th.stateColor(it.state), Bg: rowBg})
 			x += 2
 		}
 		rw := 0
 		if it.right != "" {
-			rw = textRight(buf, r.X+r.W, y, r.W/2, it.right, uv.Style{Fg: th.Muted, Bg: rowBg}) + 1
+			rw = textRight(buf, r.X+r.W, y, r.W/2, it.right, uv.Style{Fg: th.Overlay0, Bg: rowBg}) + 1
 		}
 		used := text(buf, x, y, r.X+r.W-x-rw, it.label, uv.Style{Fg: th.Text, Bg: rowBg})
 		if it.detail != "" {
-			text(buf, x+used+2, y, r.X+r.W-x-used-2-rw, it.detail, uv.Style{Fg: th.Muted, Bg: rowBg})
+			text(buf, x+used+2, y, r.X+r.W-x-used-2-rw, it.detail, uv.Style{Fg: th.Overlay0, Bg: rowBg})
 		}
 		y++
 	}
 	if len(l.shown) == 0 {
-		text(buf, r.X, y0, r.W, "nothing matches", uv.Style{Fg: th.Muted, Bg: bg})
+		text(buf, r.X, y0, r.W, "nothing matches", uv.Style{Fg: th.Overlay0, Bg: bg})
 	}
 }
 
@@ -404,72 +457,23 @@ func allActions() []string {
 	return out
 }
 
-func newHelp(m *Model) overlay {
-	groups := []struct {
-		name    string
-		actions []string
-	}{
-		{"Spaces", []string{"new_workspace", "rename_workspace", "close_workspace", "workspace_picker", "previous_workspace", "next_workspace", "switch_workspace", "new_worktree", "open_worktree", "remove_worktree"}},
-		{"Tabs", []string{"new_tab", "rename_tab", "close_tab", "previous_tab", "next_tab", "switch_tab", "move_tab_previous", "move_tab_next"}},
-		{"Panes", []string{"split_vertical", "split_horizontal", "close_pane", "zoom", "focus_pane_left", "focus_pane_down", "focus_pane_up", "focus_pane_right", "swap_pane_left", "swap_pane_down", "swap_pane_up", "swap_pane_right", "cycle_pane_next", "cycle_pane_previous", "last_pane", "resize_mode", "rename_pane", "copy_mode", "edit_scrollback", "clear_pane"}},
-		{"Agents", []string{"goto", "open_notification_target", "previous_agent", "next_agent", "focus_agent"}},
-		{"App", []string{"help", "command_palette", "settings", "toggle_sidebar", "reload_config", "detach"}},
-	}
-	var items []item
-	for _, g := range groups {
-		for _, a := range g.actions {
-			a := a
-			keys := m.keys.describe(a)
-			if keys == "" {
-				keys = "unbound"
-			}
-			items = append(items, item{label: actionTitles[a], right: keys, group: g.name, words: a,
-				run: func() tea.Cmd { return m.action(a, 1) }})
+// keySpec is a binding as herdr's config spells it ("prefix+shift+n").
+func (km *keymap) keySpec(action string) string {
+	var out []string
+	for _, b := range km.bindings {
+		if b.action != action || len(b.keys) == 0 {
+			continue
 		}
-	}
-	for _, c := range m.cfg.Commands() {
-		c := c
-		label := c.Description
-		if label == "" {
-			label = c.Command + c.Action
+		k := b.keys[0]
+		if b.indexed {
+			k = strings.TrimSuffix(k, "1") + "1..9"
 		}
-		items = append(items, item{label: label, right: c.Key, group: "Commands", run: func() tea.Cmd { return m.runCommand(&c) }})
-	}
-	l := newList("Keys", items)
-	l.slash = true
-	l.width = 72
-	l.hint = "/ search · enter run · esc close"
-	return l
-}
-
-func newGoto(m *Model) overlay {
-	var items []item
-	cur := 0
-	fn := m.focusedNode()
-	for _, s := range m.doc.Spaces {
-		for _, t := range s.Tabs {
-			for _, p := range t.Root.Panes() {
-				term := m.terms[p.Terminal]
-				if term == nil {
-					continue
-				}
-				addr := p.Terminal
-				name := m.paneTitle(p, term)
-				st := m.stateOf(term)
-				if fn != nil && fn.ID == p.ID {
-					cur = len(items)
-				}
-				items = append(items, item{label: name, detail: where(s, t), right: addr, group: spaceName(s), state: st,
-					run: func() tea.Cmd { m.focusTerminal(addr); return nil }})
-			}
+		if b.prefix {
+			k = "prefix+" + k
 		}
+		out = append(out, k)
 	}
-	l := newList("Go to", items)
-	l.slash = true
-	l.sel = cur
-	l.hint = "/ search · b blocked · w working · i idle · d done · a all"
-	l.filters = map[string]string{"b": "blocked", "w": "working", "i": "idle", "d": "done", "a": ""}
-	return l
+	return strings.Join(out, ", ")
 }
 
 func newPalette(m *Model) overlay {
@@ -511,73 +515,6 @@ func (m *Model) setTheme(name string) {
 	m.theme = themeFrom(m.cfg, m.dark)
 	m.view.Theme = name
 	m.view.save()
-}
-
-func newSettings(m *Model) overlay {
-	var items []item
-	items = append(items, item{label: "Theme", right: m.theme.Name, group: "Look", run: func() tea.Cmd {
-		var th []item
-		for _, t := range ThemeNames() {
-			t := t
-			th = append(th, item{label: t, run: func() tea.Cmd { m.setTheme(t); m.overlay = newSettings(m); return nil }})
-		}
-		m.overlay = newList("Theme", th)
-		return nil
-	}})
-	items = append(items, item{label: "Status indicators", right: m.cfg.UI.StatusIndicators, group: "Look", run: func() tea.Cmd {
-		if m.cfg.UI.StatusIndicators == "symbols" {
-			m.cfg.UI.StatusIndicators = "dots"
-		} else {
-			m.cfg.UI.StatusIndicators = "symbols"
-		}
-		m.view.Indicators = m.cfg.UI.StatusIndicators
-		m.view.save()
-		m.overlay = newSettings(m)
-		return nil
-	}})
-	items = append(items, item{label: "Agent panel order", right: m.agentSort(), group: "Look", run: func() tea.Cmd {
-		m.toggleAgentSort()
-		m.overlay = newSettings(m)
-		return nil
-	}})
-	sound := "on"
-	if !m.soundOn() {
-		sound = "off"
-	}
-	items = append(items, item{label: "Sounds", right: sound, group: "Notifications", run: func() tea.Cmd {
-		on := !m.soundOn()
-		m.view.Sound = &on
-		m.view.save()
-		m.overlay = newSettings(m)
-		return nil
-	}})
-	items = append(items, item{label: "Pop-up notifications", right: m.cfg.UI.Toast.Delivery, group: "Notifications", run: func() tea.Cmd {
-		order := []string{"off", "herdr", "terminal", "system"}
-		cur := 0
-		for i, o := range order {
-			if o == m.cfg.UI.Toast.Delivery {
-				cur = i
-			}
-		}
-		m.cfg.UI.Toast.Delivery = order[(cur+1)%len(order)]
-		m.view.Toast = m.cfg.UI.Toast.Delivery
-		m.view.save()
-		m.overlay = newSettings(m)
-		return nil
-	}})
-	path := m.cfg.Path
-	if path == "" {
-		path = "(defaults)"
-	}
-	items = append(items, item{label: "Config file", right: path, group: "Files", run: func() tea.Cmd { return nil }})
-	items = append(items, item{label: "Plugins", right: fmt.Sprintf("%d loaded", len(m.plugins.List())), group: "Files", run: func() tea.Cmd {
-		m.overlay = newPluginList(m)
-		return nil
-	}})
-	l := newList("Settings", items)
-	l.slash = true
-	l.hint = "enter change · esc close"
-	return l
 }
 
 func (m *Model) toggleAgentSort() {

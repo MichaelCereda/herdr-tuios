@@ -67,6 +67,7 @@ type Config struct {
 		PromptNewTabName              *bool         `toml:"prompt_new_tab_name"`
 		PromptNewWorkspaceName        bool          `toml:"prompt_new_workspace_name"`
 		PaneBorders                   any           `toml:"pane_borders"`
+		ShowAgentLabelsOnPaneBorders  bool          `toml:"show_agent_labels_on_pane_borders"`
 		HideTabBarSingle              bool          `toml:"hide_tab_bar_when_single_tab"`
 		TabBarPosition                string        `toml:"tab_bar_position"`
 		TabBarRight                   []StatusEntry `toml:"tab_bar_right"`

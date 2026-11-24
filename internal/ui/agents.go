@@ -167,15 +167,7 @@ func readGit(folder string) string {
 	if behind > 0 {
 		parts = append(parts, "↓"+strconv.Itoa(behind))
 	}
-	if staged > 0 {
-		parts = append(parts, "+"+strconv.Itoa(staged))
-	}
-	if changed > 0 {
-		parts = append(parts, "~"+strconv.Itoa(changed))
-	}
-	if untracked > 0 {
-		parts = append(parts, "?"+strconv.Itoa(untracked))
-	}
+	_, _, _ = staged, changed, untracked // herdr shows ahead/behind only
 	return strings.Join(parts, " ")
 }
 

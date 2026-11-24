@@ -104,6 +104,8 @@ type Model struct {
 	agentView     *agentView                   // agent.view.set
 	titleOverride string                       // client.window_title.set
 	pendingEnv    map[string]string            // environment for the next terminal started
+	attention     bool                         // the menu has something new (integration updates)
+	attnChecked   time.Time
 }
 
 // New connects to the core and loads state.

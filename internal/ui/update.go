@@ -62,6 +62,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				delete(m.meta[msg.id], k)
 			}
 		}
+	case attentionMsg:
+		m.attention = bool(msg)
 	case gfxMsg:
 		return m, takeGfx()
 	case detectMsg:

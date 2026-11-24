@@ -2013,11 +2013,16 @@ func (m *Model) apiIntegration(method string, p params) (map[string]any, tea.Cmd
 	herdr, err := exec.LookPath("herdr")
 	targets := []string{"pi", "omp", "claude", "codex", "copilot", "devin", "droid", "kimi", "opencode", "kilo", "hermes", "qodercli", "qwen", "cursor", "mastracode", "antigravity_cli", "grok"}
 	if method == "integration.list" {
+		states := integrationStates()
 		var out []any
 		for _, t := range targets {
 			cmd := strings.ReplaceAll(t, "_cli", "")
 			_, lerr := exec.LookPath(cmd)
-			out = append(out, map[string]any{"target": t, "label": t, "command": cmd, "available": lerr == nil, "state": "not_installed"})
+			st := states[strings.ReplaceAll(t, "_", "-")]
+			if st == "" {
+				st = "not_installed"
+			}
+			out = append(out, map[string]any{"target": t, "label": t, "command": cmd, "available": lerr == nil, "state": st})
 		}
 		return res("integration_list", "integrations", out), nil, nil
 	}
@@ -2271,4 +2276,32 @@ func (m *Model) publishStatus(addr string) {
 		return
 	}
 	m.publish("pane_agent_status_changed", "pane_id", addr, "workspace_id", s.ID, "agent_status", apiState(m.stateOf(t)), "agent", m.agentName(t))
+}
+
+// integrationStates reads herdr's installer status (when herdr is here):
+// target → not_installed | current | outdated.
+func integrationStates() map[string]string {
+	out := map[string]string{}
+	herdr, err := exec.LookPath("herdr")
+	if err != nil {
+		return out
+	}
+	b, _ := exec.Command(herdr, "integration", "status").Output()
+	for _, l := range strings.Split(string(b), "\n") {
+		name, rest, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		name = strings.TrimSuffix(strings.TrimSpace(name), " (experimental)")
+		rest = strings.TrimSpace(rest)
+		switch {
+		case strings.HasPrefix(rest, "outdated"):
+			out[name] = "outdated"
+		case strings.HasPrefix(rest, "not installed"):
+			out[name] = "not_installed"
+		case rest != "":
+			out[name] = "current"
+		}
+	}
+	return out
 }

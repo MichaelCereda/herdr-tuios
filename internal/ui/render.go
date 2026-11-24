@@ -97,13 +97,17 @@ func (m *Model) sync() {
 		panes := t.Root.Panes()
 		zoom := m.view.Zoom[t.ID]
 		borders := m.cfg.PaneBorders()
-		g.boxed = borders == "always" || (borders == "auto" && len(panes) > 1 && !zoom)
+		g.boxed = borders == "always" || (borders == "auto" && len(panes) > 1)
 		if zoom {
 			if n := m.focusedNode(); n != nil {
 				g.paneRects[n.ID] = area
 			}
 		} else {
-			t.Root.Layout(area, g.paneRects, &g.dividers)
+			gap := 1
+			if g.boxed {
+				gap = 0 // frames touch, as in herdr
+			}
+			t.Root.LayoutGap(area, gap, g.paneRects, &g.dividers)
 		}
 		for id, r := range g.paneRects {
 			inner := r
@@ -181,7 +185,7 @@ func (m *Model) View() tea.View {
 	}
 	buf := uv.NewScreenBuffer(m.width, m.height)
 	th := &m.theme
-	fill(buf, uv.Rect(0, 0, m.width, m.height), th.PanelBg)
+	fill(buf, uv.Rect(0, 0, m.width, m.height), nil) // the terminal's own background, as herdr
 	g := &m.geo
 	if g.sidebarW > 0 {
 		m.drawSidebar(buf)
@@ -190,6 +194,7 @@ func (m *Model) View() tea.View {
 		m.drawTabBar(buf)
 	}
 	cursor := m.drawPanes(buf)
+	m.drawModeBar(buf)
 	if c := m.drawPanels(buf); c != nil || m.panelFocus != "" {
 		cursor = c
 	}
@@ -263,18 +268,19 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	bg := th.SidebarBg
 	fill(buf, uv.Rect(0, 0, sw, m.height), bg)
 	for y := 0; y < m.height; y++ {
-		buf.SetCell(sw, y, &uv.Cell{Content: "│", Width: 1, Style: uv.Style{Fg: th.Border, Bg: th.PanelBg}})
+		buf.SetCell(sw, y, &uv.Cell{Content: "│", Width: 1, Style: uv.Style{Fg: th.SurfaceDim}})
 	}
 	if g.compact {
 		m.drawRail(buf, sw)
 		return
 	}
-	muted := uv.Style{Fg: th.Muted, Bg: bg}
-	head := uv.Style{Fg: th.Muted, Bg: bg, Attrs: uv.AttrBold}
+	muted := uv.Style{Fg: th.Overlay0, Bg: bg}
+	head := uv.Style{Fg: th.Overlay0, Bg: bg, Attrs: uv.AttrBold}
+	sepFg = th.Overlay0
 	split := m.height / 2
 	g.agentsTop = split + 1
 	// Spaces.
-	text(buf, 1, 0, sw-1, "spaces", head)
+	text(buf, 0, 0, sw, " spaces", head)
 	y := 2
 	lastMachine := ""
 	spaceRowsCfg := parseRows(m.cfg.UI.Sidebar.Spaces.Rows, defaultSpaceRows)
@@ -322,9 +328,11 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		if row.parent && m.view.Collapsed[s.ID] {
 			name += " ▸"
 		}
-		nst := uv.Style{Fg: th.Text}
+		nst := uv.Style{Fg: th.Subtext0} // herdr: text+bold when focused, else subtext0
+		sec := uv.Style{Fg: th.Overlay0}
 		if active {
-			nst.Attrs = uv.AttrBold
+			nst = uv.Style{Fg: th.Text, Attrs: uv.AttrBold}
+			sec.Fg = th.Mauve
 		}
 		git := m.gitLine(s)
 		branch, status := git, ""
@@ -332,42 +340,37 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			branch, status = git[:i], git[i+1:]
 		}
 		vals := map[string]cell{
-			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {dotted(st), uv.Style{Fg: th.Muted}},
-			"workspace": {name, nst}, "branch": {branch, uv.Style{Fg: th.Muted}}, "git_status": {status, uv.Style{Fg: th.Muted}},
+			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {st, uv.Style{Fg: th.stateColor(st)}},
+			"workspace": {name, nst}, "branch": {branch, sec}, "git_status": {status, uv.Style{Fg: th.Overlay1}},
 		}
 		for k, v := range m.meta[s.ID] {
-			vals["$"+k] = cell{v, uv.Style{Fg: th.Muted}}
+			vals["$"+k] = cell{v, uv.Style{Fg: th.Overlay0}}
 		}
 		lines := drawRows(buf, 1+indent, y, sw-2-indent, spaceRowsCfg, vals, rowBg)
-		if i < 9 && active {
-			textRight(buf, sw, y, 3, fmt.Sprint(i+1), uv.Style{Fg: th.Muted, Bg: rowBg})
-		}
+		_ = i
 		for l := 0; l < lines; l++ {
 			g.spaceRows = append(g.spaceRows, hit{0, sw, y + l, s.ID})
 		}
 		y += lines + m.cfg.UI.Sidebar.Spaces.RowGap
 	}
 	// Footer of the spaces block.
-	text(buf, 1, split-1, 4, "new", muted)
+	text(buf, 0, split-1, 4, " new", muted)
 	g.newSpace = hit{0, 5, split - 1, "new"}
-	attn := m.attentionTarget()
-	dot := uv.Style{Fg: th.Muted, Bg: bg}
-	if attn != nil {
-		dot.Fg = th.stateColor(m.stateOf(attn))
-	}
 	textRight(buf, sw, split-1, 6, "menu", muted)
-	text(buf, sw-6, split-1, 1, "●", dot)
+	if m.menuAttention() { // as herdr: something in the menu wants a look
+		text(buf, sw-6, split-1, 2, "● ", uv.Style{Fg: th.Accent, Bg: bg, Attrs: uv.AttrBold})
+	}
 	g.menu = hit{sw - 6, sw, split - 1, "menu"}
 	for x := 0; x < sw; x++ {
-		buf.SetCell(x, split, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.Border, Bg: bg}})
+		buf.SetCell(x, split, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.SurfaceDim, Bg: bg}})
 	}
 	// Agents.
 	sortName := "grouped"
 	if m.agentSort() == "priority" {
 		sortName = "priority"
 	}
-	text(buf, 1, split+1, sw-10, "agents", head)
-	textRight(buf, sw, split+1, 9, sortName, muted)
+	text(buf, 0, split+1, sw-10, " agents", head)
+	textRight(buf, sw, split+1, 9, sortName, uv.Style{Fg: th.Overlay0, Bg: bg, Attrs: uv.AttrBold})
 	g.sortToggle = hit{sw - 9, sw, split + 1, "sort"}
 	y = split + 3
 	lastSpace := ""
@@ -402,20 +405,27 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		ws, tab, pn := "", "", ""
 		if sp != nil && tb != nil {
 			ws = spaceName(sp)
-			tab = tabLabel(sp, tb)
+			if len(sp.Tabs) > 1 || tb.Name != "" { // as herdr
+				tab = tabLabel(sp, tb)
+			}
 		}
 		if n != nil {
 			pn = n.Title
 		}
+		name := uv.Style{Fg: th.Subtext0, Attrs: uv.AttrBold}
+		if focused {
+			name.Fg = th.Text
+		}
+		second := uv.Style{Fg: th.Overlay0}
 		vals := map[string]cell{
 			"state_icon":              {stateGlyph(st, m.cfg.UI.StatusIndicators), uv.Style{Fg: th.stateColor(st)}},
-			"state_text":              {dotted(st), uv.Style{Fg: th.Muted}},
-			"workspace":               {ws, uv.Style{Fg: th.Text}},
-			"tab":                     {dotted(tab), uv.Style{Fg: th.Muted}},
-			"pane":                    {pn, uv.Style{Fg: th.Muted}},
-			"agent":                   {m.agentName(a), uv.Style{Fg: th.Muted}},
-			"terminal_title":          {a.Title, uv.Style{Fg: th.Muted}},
-			"terminal_title_stripped": {stripTitle(a.Title), uv.Style{Fg: th.Muted}},
+			"state_text":              {apiState(st), uv.Style{Fg: th.stateColor(st)}},
+			"workspace":               {ws, name},
+			"tab":                     {tab, second},
+			"pane":                    {pn, second},
+			"agent":                   {m.agentName(a), second},
+			"terminal_title":          {a.Title, second},
+			"terminal_title_stripped": {stripTitle(a.Title), second},
 		}
 		if sp != nil {
 			if mach := m.machineOf(sp.ID); mach != "" {
@@ -423,7 +433,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			}
 		}
 		for k, v := range m.meta[a.Address] {
-			vals["$"+k] = cell{v, uv.Style{Fg: th.Muted}}
+			vals["$"+k] = cell{v, uv.Style{Fg: th.Overlay0}}
 		}
 		lines := drawRows(buf, 1, y, sw-2, rows, vals, rowBg)
 		for l := 0; l < lines; l++ {
@@ -440,24 +450,27 @@ func (m *Model) drawRail(buf uv.Screen, sw int) {
 	th := &m.theme
 	g := &m.geo
 	for i, s := range m.doc.Spaces {
-		y := 1 + i*2
+		y := i
 		if y >= m.height-2 {
 			break
 		}
 		st := m.spaceState(s)
 		bg := th.SidebarBg
+		num := uv.Style{Fg: th.Overlay0, Bg: bg}
 		if s.ID == m.view.Active {
 			bg = th.ActiveRowBg
 			fill(buf, uv.Rect(0, y, sw, 1), bg)
+			num = uv.Style{Fg: th.Text, Bg: bg, Attrs: uv.AttrBold}
 		}
 		glyph := stateGlyph(st, m.cfg.UI.StatusIndicators)
-		if st == "" {
-			glyph = string([]rune(spaceName(s))[0:1])
-		}
-		text(buf, 1, y, 1, glyph, uv.Style{Fg: th.stateColor(st), Bg: bg})
+		text(buf, 0, y, 1, fmt.Sprint((i+1)%10), num)
+		text(buf, 2, y, 1, glyph, uv.Style{Fg: th.stateColor(st), Bg: bg})
 		g.spaceRows = append(g.spaceRows, hit{0, sw, y, s.ID})
 	}
-	text(buf, 1, m.height-1, 1, "»", uv.Style{Fg: th.Muted, Bg: th.SidebarBg})
+	for x := 0; x < sw; x++ { // the spaces/agents rule runs through the rail, as in herdr
+		buf.SetCell(x, m.height/2, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.SurfaceDim, Bg: th.SidebarBg}})
+	}
+	text(buf, 1, m.height-1, 1, "»", uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
 	g.collapse = hit{0, sw, m.height - 1, "collapse"}
 }
 
@@ -478,40 +491,47 @@ func (m *Model) drawTabBar(buf uv.Screen) {
 	x0 := g.sidebarW
 	fill(buf, uv.Rect(x0, y, m.width-x0, 1), th.PanelBg)
 	s, cur := m.space(), m.tab()
-	x := x0 + 2
+	x := x0
 	if g.mobile && s != nil {
-		x += text(buf, x, y, 16, spaceName(s), uv.Style{Fg: th.Accent, Bg: th.PanelBg, Attrs: uv.AttrBold}) + 2
+		x += text(buf, x+1, y, 16, spaceName(s), uv.Style{Fg: th.Accent, Bg: th.PanelBg, Attrs: uv.AttrBold}) + 2
 	}
+	// As herdr: each tab is max(label+4, 8) cells with the label centred,
+	// one cell apart, then " + ".
 	if s != nil {
 		for i, t := range s.Tabs {
 			label := t.Name
 			if label == "" {
 				label = fmt.Sprint(i + 1)
 			}
-			st := m.tabState(t)
-			style := uv.Style{Fg: th.Muted, Bg: th.PanelBg}
+			if m.view.Zoom[t.ID] {
+				label += " Z"
+			}
+			lw := ansi.StringWidth(label)
+			w := max(lw+4, 8)
+			style := uv.Style{Fg: th.Overlay0, Bg: th.Surface0}
+			if t.Name != "" {
+				style.Fg = th.Overlay1
+			}
 			if cur != nil && t.ID == cur.ID {
-				style = uv.Style{Fg: th.Text, Bg: th.ActiveRowBg, Attrs: uv.AttrBold}
+				style = uv.Style{Fg: th.AccentForeground(), Bg: th.Accent}
+				if t.Name != "" {
+					style.Attrs = uv.AttrBold
+				}
 			}
-			start := x
-			if st != "" && st != "idle" {
-				x += text(buf, x, y, 2, stateGlyph(st, m.cfg.UI.StatusIndicators)+" ", uv.Style{Fg: th.stateColor(st), Bg: style.Bg})
+			if x+w > m.width-4 {
+				break
 			}
-			x += text(buf, x, y, m.width-x, " "+label+" ", style)
-			if cur != nil && t.ID == cur.ID && m.view.Zoom[t.ID] {
-				x += text(buf, x, y, 2, "⤢ ", uv.Style{Fg: th.Accent, Bg: th.PanelBg})
-			}
-			g.tabHits = append(g.tabHits, hit{start, x, y, t.ID})
-			x += 2
+			left := (w - lw) / 2
+			text(buf, x, y, w, strings.Repeat(" ", left)+label+strings.Repeat(" ", w-lw-left), style)
+			g.tabHits = append(g.tabHits, hit{x, x + w, y, t.ID})
+			x += w + 1
 		}
 	}
-	text(buf, x, y, 2, "+", uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+	text(buf, x, y, 3, " + ", uv.Style{Fg: th.Overlay1, Bg: th.PanelBg})
+	x++
 	g.plusTab = hit{x - 1, x + 2, y, "+"}
 	// Right side: mode, then status entries.
 	right := m.width - 1
-	if m.mode != modeTerminal {
-		right -= textRight(buf, right, y, 12, " "+m.mode.String()+" ", uv.Style{Fg: th.PanelBg, Bg: th.Accent, Attrs: uv.AttrBold}) + 1
-	}
 	sep := " "
 	if m.cfg.UI.TabBarRightSeparator != nil {
 		sep = *m.cfg.UI.TabBarRightSeparator
@@ -536,7 +556,7 @@ func (m *Model) drawTabBar(buf uv.Screen) {
 		}
 	}
 	if len(parts) > 0 {
-		textRight(buf, right, y, right-x-3, strings.Join(parts, sep), uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+		textRight(buf, right, y, right-x-3, strings.Join(parts, sep), uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 	}
 }
 
@@ -547,7 +567,7 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 	t := m.tab()
 	if t == nil {
 		r := g.paneArea
-		text(buf, r.X+2, r.Y+1, r.W-4, "No tabs. Press "+m.keys.describe("new_tab")+" for a new tab, "+m.keys.describe("new_workspace")+" for a space.", uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+		text(buf, r.X+2, r.Y+1, r.W-4, "No tabs. Press "+m.keys.describe("new_tab")+" for a new tab, "+m.keys.describe("new_workspace")+" for a space.", uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 		return nil
 	}
 	focused := m.focusedNode()
@@ -567,7 +587,7 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 		isFocus := focused != nil && focused.ID == id
 		term := m.terms[n.Terminal]
 		if g.boxed {
-			bc := th.Border
+			bc := th.Overlay0 // herdr: overlay0 frames, accent when focused
 			if isFocus {
 				bc = th.Accent
 			}
@@ -576,10 +596,13 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 					bc = th.Red
 				}
 			}
-			box(buf, r, uv.Style{Fg: bc, Bg: th.PanelBg})
-			title := m.paneTitle(n, term)
+			box(buf, r, uv.Style{Fg: bc})
+			title := n.Title
+			if title == "" && m.cfg.UI.ShowAgentLabelsOnPaneBorders && term != nil && isAgent(term) {
+				title = m.agentName(term)
+			}
 			if title != "" {
-				ts := uv.Style{Fg: th.Muted, Bg: th.PanelBg}
+				ts := uv.Style{Fg: th.Overlay0, Bg: th.PanelBg}
 				if isFocus {
 					ts = uv.Style{Fg: th.Text, Bg: th.PanelBg, Attrs: uv.AttrBold}
 				}
@@ -592,7 +615,7 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 			if term != nil && term.State != "live" {
 				msg = "finished"
 			}
-			text(buf, inner.X+1, inner.Y, inner.W-1, msg, uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+			text(buf, inner.X+1, inner.Y, inner.W-1, msg, uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 			continue
 		}
 		cx, cy, ok := p.Draw(buf, uv.Rect(inner.X, inner.Y, inner.W, inner.H))
@@ -600,7 +623,7 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 			textRight(buf, inner.X+inner.W, inner.Y, inner.W, fmt.Sprintf(" ↑%d ", off), uv.Style{Fg: th.PanelBg, Bg: th.Yellow})
 		}
 		if g.boxed && config.True(m.cfg.UI.PaneScrollbars, true) {
-			scrollbar(buf, r.X+r.W-1, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+			scrollbar(buf, r.X+r.W-1, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 		}
 		if m.sel != nil && m.sel.node == id {
 			m.drawSelection(buf, inner)
@@ -626,18 +649,33 @@ func (m *Model) paneTitle(n *doc.Node, t *hc.Terminal) string {
 	return name
 }
 
-// scrollbar draws a thumb on a pane's right border showing where the view
-// sits in its history (nothing without history).
+// herdrScrollbar is herdr's scrollbar_thumb + track: maxOffset rows of
+// history beyond a viewport of h rows, offset rows up from the bottom.
+func herdrScrollbar(buf uv.Screen, x, y, h, maxOffset, offset int, track, thumb string, trackSt, thumbSt uv.Style) {
+	if maxOffset <= 0 || h <= 0 {
+		return
+	}
+	total := maxOffset + h
+	length := min(max(int(float64(h*h)/float64(total)+0.5), 1), h)
+	maxTop := h - length
+	top := 0
+	if maxTop > 0 {
+		top = min(max(int(float64((maxOffset-offset)*maxTop)/float64(maxOffset)+0.5), 0), maxTop)
+	}
+	for i := 0; i < h; i++ {
+		buf.SetCell(x, y+i, &uv.Cell{Content: track, Width: 1, Style: trackSt})
+	}
+	for i := top; i < top+length; i++ {
+		buf.SetCell(x, y+i, &uv.Cell{Content: thumb, Width: 1, Style: thumbSt})
+	}
+}
+
+// scrollbar is the pane scrollbar on its frame.
 func scrollbar(buf uv.Screen, x, y, h, history, offset int, st uv.Style) {
 	if history == 0 || h < 3 {
 		return
 	}
-	total := history + h
-	size := max(h*h/total, 1)
-	top := (total - h - offset) * (h - size) / max(total-h, 1)
-	for i := 0; i < size; i++ {
-		buf.SetCell(x, y+top+i, &uv.Cell{Content: "┃", Width: 1, Style: st})
-	}
+	herdrScrollbar(buf, x, y, h, history, offset, "▕", "▐", st, st)
 }
 
 func box(buf uv.Screen, r doc.Rect, st uv.Style) {
@@ -674,7 +712,7 @@ func (m *Model) drawToasts(buf uv.Screen) {
 		fill(buf, uv.Rect(x, y, w, 4), th.SidebarBg)
 		box(buf, br, uv.Style{Fg: th.stateColor(t.state), Bg: th.SidebarBg})
 		text(buf, x+2, y+1, w-4, t.title, uv.Style{Fg: th.Text, Bg: th.SidebarBg, Attrs: uv.AttrBold})
-		text(buf, x+2, y+2, w-4, t.body, uv.Style{Fg: th.Muted, Bg: th.SidebarBg})
+		text(buf, x+2, y+2, w-4, t.body, uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
 		y += 4
 	}
 }
@@ -724,3 +762,82 @@ func dotted(s string) string {
 	}
 	return "· " + s
 }
+
+// drawModeBar is herdr's hint line over the last row of the pane area
+// while a mode is on.
+func (m *Model) drawModeBar(buf uv.Screen) {
+	if m.mode == modeTerminal {
+		return
+	}
+	th := &m.theme
+	a := m.geo.paneArea
+	y := a.Y + a.H - 1
+	base := uv.Style{Fg: th.Overlay0, Bg: th.PanelBg}
+	key := uv.Style{Fg: th.Accent, Bg: th.PanelBg, Attrs: uv.AttrBold}
+	modeBg := th.Accent
+	if m.mode == modeResize {
+		modeBg = th.Mauve
+	}
+	ms := uv.Style{Fg: th.AccentForeground(), Bg: modeBg, Attrs: uv.AttrBold}
+	rhs := func(action string) string {
+		for _, b := range m.keys.bindings {
+			if b.action == action && b.prefix && len(b.keys) > 0 {
+				return b.keys[0]
+			}
+		}
+		return "unset"
+	}
+	type seg struct {
+		t  string
+		st uv.Style
+	}
+	var segs []seg
+	switch m.mode {
+	case modePrefix:
+		segs = []seg{{" PREFIX ", ms}, {" ", base}, {"esc", key}, {" cancel  ", base}, {m.keys.prefixKeys[0], key}, {" send prefix  ", base},
+			{rhs("workspace_picker"), key}, {" workspace nav  ", base}, {rhs("help"), key}, {" keybinds", base}}
+	case modeNavigate:
+		segs = []seg{{" NAVIGATE ", ms}, {" esc back  ", base}, {"↑/↓", key}, {" workspace  ", base}, {"tab", key}, {" pane  ", base},
+			{rhs("help"), key}, {" keybinds", base}}
+	case modeResize:
+		segs = []seg{{" RESIZE ", ms}, {"  ", base}, {"h/l", key}, {" width  ", base}, {"j/k", key}, {" height  ", base}, {"esc", key}, {" done", base}}
+	case modeCopy:
+		c := m.copy
+		if c != nil && c.searching {
+			return // the copy search line draws itself
+		}
+		sel, exitK, exitL := "select", "q/esc", " exit"
+		if c != nil && c.anchor != nil {
+			sel, exitK, exitL = "selecting", "esc", " clear  q exit"
+		}
+		segs = []seg{{" COPY ", ms}, {" ", base}, {"h/j/k/l w/b/e { }", key}, {" move  ", base}, {"/ ?", key}, {" search  ", base},
+			{"n/N", key}, {" repeat  ", base}, {"v/space", key}, {" " + sel + "  ", base}, {"y/enter", key}, {" copy  ", base},
+			{exitK, key}, {exitL, base}}
+	}
+	fill(buf, uv.Rect(a.X, y, a.W, 1), th.PanelBg)
+	x := a.X
+	for _, s := range segs {
+		if x >= a.X+a.W {
+			break
+		}
+		x += text(buf, x, y, a.X+a.W-x, s.t, s.st)
+	}
+}
+
+// menuAttention is herdr's global_menu_attention: an integration (or this
+// app) has an update. The answer is cached; integrations change rarely.
+func (m *Model) menuAttention() bool {
+	if m.attnChecked.IsZero() || time.Since(m.attnChecked) > 10*time.Minute {
+		m.attnChecked = time.Now()
+		go func() {
+			out := false
+			for _, st := range integrationStates() {
+				out = out || st == "outdated"
+			}
+			m.post(attentionMsg(out))
+		}()
+	}
+	return m.attention
+}
+
+type attentionMsg bool

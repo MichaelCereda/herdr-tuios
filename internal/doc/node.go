@@ -338,6 +338,13 @@ type Rect struct{ X, Y, W, H int }
 // Layout places every block inside r. Siblings are separated by one cell
 // (the divider); dividers lists them with the axis they split.
 func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
+	n.LayoutGap(r, 1, out, dividers)
+}
+
+// LayoutGap is Layout with gap cells between siblings (0 when every pane
+// draws its own frame, as herdr's boxed panes sit edge to edge). With no
+// gap, a divider is the first sibling's last line.
+func (n *Node) LayoutGap(r Rect, gap int, out map[string]Rect, dividers *[]Divider) {
 	if n.Type == Block {
 		out[n.ID] = r
 		return
@@ -353,7 +360,7 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 				shown = c
 			}
 		}
-		shown.Layout(r, out, dividers)
+		shown.LayoutGap(r, gap, out, dividers)
 		return
 	}
 	if len(kids) == 0 {
@@ -361,17 +368,18 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 	}
 	horizontal := n.Type == Row
 	total := r.H
+	base := r.Y
 	if horizontal {
-		total = r.W
+		total, base = r.W, r.X
 	}
-	avail := total - (len(kids) - 1)
+	avail := max(total-gap*(len(kids)-1), 0)
 	var sum float64
 	for _, c := range kids {
 		sum += c.weight()
 	}
 	pos := 0
-	avail = max(avail, 0)
-	starts := make([]int, len(kids)+1)
+	starts := make([]int, len(kids))
+	ends := make([]int, len(kids))
 	var cum float64
 	prevEnd := 0
 	for i, c := range kids {
@@ -390,32 +398,25 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 		} else {
 			cr = Rect{r.X, r.Y + pos, r.W, size}
 		}
-		starts[i] = pos
-		c.Layout(cr, out, dividers)
-		pos += size
-		starts[i+1] = pos + 1
-		if i < len(kids)-1 {
-			pos++
-		}
+		starts[i], ends[i] = pos, pos+size
+		c.LayoutGap(cr, gap, out, dividers)
+		pos += size + gap
 	}
-	if dividers != nil {
-		base := r.Y
+	if dividers == nil {
+		return
+	}
+	for i := 0; i < len(kids)-1; i++ {
+		at := base + ends[i] // the gap cell
+		if gap == 0 {
+			at = base + ends[i] - 1 // the first sibling's closing line
+		}
+		d := Divider{Vertical: horizontal, Parent: n.ID, Index: i, From: base + starts[i], To: base + ends[i+1]}
 		if horizontal {
-			base = r.X
+			d.Rect = Rect{at, r.Y, 1, r.H}
+		} else {
+			d.Rect = Rect{r.X, at, r.W, 1}
 		}
-		for i := 0; i < len(kids)-1; i++ {
-			at := base + starts[i+1] - 1
-			d := Divider{Vertical: horizontal, Parent: n.ID, Index: i, From: base + starts[i], To: base + starts[i+2] - 1}
-			if i+2 == len(kids) {
-				d.To = base + total
-			}
-			if horizontal {
-				d.Rect = Rect{at, r.Y, 1, r.H}
-			} else {
-				d.Rect = Rect{r.X, at, r.W, 1}
-			}
-			*dividers = append(*dividers, d)
-		}
+		*dividers = append(*dividers, d)
 	}
 }
 

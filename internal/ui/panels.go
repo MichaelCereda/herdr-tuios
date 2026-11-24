@@ -182,13 +182,13 @@ func (m *Model) drawPanels(buf uv.Screen) *tea.Cursor {
 	th := &m.theme
 	var cursor *tea.Cursor
 	for q, ps := range m.panels {
-		bc := th.Border
+		bc := th.SurfaceDim
 		if m.panelFocus == q {
 			bc = th.Accent
 		}
 		fill(buf, uv.Rect(ps.outer.X, ps.outer.Y, ps.outer.W, ps.outer.H), th.PanelBg)
 		box(buf, ps.outer, uv.Style{Fg: bc, Bg: th.PanelBg})
-		text(buf, ps.outer.X+2, ps.outer.Y, ps.outer.W-4, " "+ps.def.Title+" ", uv.Style{Fg: th.Muted, Bg: th.PanelBg})
+		text(buf, ps.outer.X+2, ps.outer.Y, ps.outer.W-4, " "+ps.def.Title+" ", uv.Style{Fg: th.Overlay0, Bg: th.PanelBg})
 		if ps.p == nil {
 			continue
 		}

@@ -83,7 +83,6 @@ func loadUserTheme(name string) (Theme, bool) {
 				}
 			}
 			set(&t.PanelBg, dt.Background)
-			set(&t.SidebarBg, dt.Background)
 			set(&t.Text, dt.Foreground)
 			set(&t.SelectionBg, dt.Selection)
 			set(&t.ActiveRowBg, dt.Selection)
@@ -93,14 +92,15 @@ func loadUserTheme(name string) (Theme, bool) {
 				set(&t.Yellow, dt.Ansi[3])
 				set(&t.Blue, dt.Ansi[4])
 				set(&t.Accent, dt.Ansi[4])
-				set(&t.Muted, dt.Ansi[8])
-				set(&t.Border, dt.Ansi[8])
-				set(&t.Dim, dt.Ansi[8])
+				set(&t.Overlay0, dt.Ansi[8])
+				set(&t.Overlay1, dt.Ansi[7])
+				set(&t.Mauve, dt.Ansi[5])
+				set(&t.Teal, dt.Ansi[6])
 			}
 			// Desktop theme colour names.
 			for k, v := range map[string]*color.Color{
-				"surface": &t.PanelBg, "canvas": &t.PanelBg, "chrome": &t.SidebarBg, "selected": &t.ActiveRowBg,
-				"border": &t.Border, "muted": &t.Muted, "dim": &t.Dim, "accent": &t.Accent,
+				"surface": &t.PanelBg, "canvas": &t.PanelBg, "chrome": &t.PanelBg, "selected": &t.ActiveRowBg,
+				"border": &t.SurfaceDim, "muted": &t.Overlay0, "dim": &t.Surface1, "accent": &t.Accent,
 				"blocked": &t.Red, "working": &t.Yellow, "done": &t.Green,
 			} {
 				if s, ok := dt.Colors[k]; ok {
@@ -113,43 +113,33 @@ func loadUserTheme(name string) (Theme, bool) {
 	return Theme{}, false
 }
 
+// applyTokens lays herdr's [theme.custom] tokens over a theme.
 func applyTokens(t *Theme, m map[string]any) {
+	slots := map[string]*color.Color{
+		"accent": &t.Accent, "panel_bg": &t.PanelBg, "sidebar_bg": &t.SidebarBg, "active_row_bg": &t.ActiveRowBg,
+		"selection_bg": &t.SelectionBg, "surface0": &t.Surface0, "surface1": &t.Surface1, "surface_dim": &t.SurfaceDim,
+		"overlay0": &t.Overlay0, "overlay1": &t.Overlay1, "text": &t.Text, "subtext0": &t.Subtext0, "mauve": &t.Mauve,
+		"green": &t.Green, "yellow": &t.Yellow, "red": &t.Red, "blue": &t.Blue, "teal": &t.Teal, "peach": &t.Peach,
+		"accent_fg": &t.AccentFg,
+		"muted":     &t.Overlay0, "border": &t.SurfaceDim, // herdr-tuios's earlier names
+	}
 	for k, v := range m {
 		s, ok := v.(string)
-		if !ok {
+		dst := slots[k]
+		if !ok || dst == nil {
 			continue
 		}
-		var c color.Color
-		if s != "reset" {
-			if c = parseColor(s); c == nil {
-				continue
-			}
+		if s == "reset" {
+			*dst = nil
+			continue
 		}
-		switch k {
-		case "panel_bg":
-			t.PanelBg = c
-		case "sidebar_bg":
-			t.SidebarBg = c
-		case "active_row_bg":
-			t.ActiveRowBg = c
-		case "selection_bg":
-			t.SelectionBg = c
-		case "text":
-			t.Text = c
-		case "muted", "overlay":
-			t.Muted = c
-		case "border":
-			t.Border = c
-		case "accent":
-			t.Accent = c
-		case "red":
-			t.Red = c
-		case "green":
-			t.Green = c
-		case "yellow":
-			t.Yellow = c
-		case "blue":
-			t.Blue = c
+		if c := parseColor(s); c != nil {
+			*dst = c
+		}
+	}
+	if m["accent"] != nil || m["panel_bg"] != nil || m["surface_dim"] != nil {
+		if _, set := m["accent_fg"]; !set {
+			t.AccentFg = nil
 		}
 	}
 }

@@ -20,7 +20,7 @@ type token struct {
 }
 
 var (
-	defaultAgentRows = [][]any{{"state_icon", "machine", "workspace", "tab"}, {"agent", "state_text"}}
+	defaultAgentRows = [][]any{{"state_icon", "machine", "workspace", "tab"}, {"agent"}}
 	defaultSpaceRows = [][]any{{"state_icon", "workspace"}, {"branch", "git_status"}}
 )
 
@@ -56,6 +56,9 @@ type cell struct {
 	style uv.Style
 }
 
+// sepFg colours the separators between tokens (set from the theme).
+var sepFg color.Color
+
 // drawRows draws token lines from x,y; returns the lines used.
 func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, bg color.Color) int {
 	// Lines under a leading state icon start under the text, not the icon.
@@ -68,7 +71,7 @@ func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, 
 		if i > 0 {
 			cx += hang
 		}
-		start := cx
+		prev := ""
 		for _, tk := range line {
 			v, ok := vals[tk.name]
 			if !ok || v.text == "" {
@@ -85,10 +88,15 @@ func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, 
 			if tk.dim {
 				st.Attrs |= uv.AttrFaint
 			}
-			if cx > start && x+w-cx > 1 {
-				cx++
+			if prev != "" { // herdr: a space after the icon or before git status, else " · "
+				sep := " · "
+				if prev == "state_icon" || tk.name == "git_status" {
+					sep = " "
+				}
+				cx += text(buf, cx, y+i, x+w-cx, sep, uv.Style{Fg: sepFg, Bg: bg})
 			}
 			cx += text(buf, cx, y+i, x+w-cx, v.text, st)
+			prev = tk.name
 		}
 	}
 	return len(rows)
