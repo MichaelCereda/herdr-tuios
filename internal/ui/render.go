@@ -327,7 +327,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			branch, status = git[:i], git[i+1:]
 		}
 		vals := map[string]cell{
-			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {st, uv.Style{Fg: th.Muted}},
+			"state_icon": {glyph, uv.Style{Fg: th.stateColor(st)}}, "state_text": {dotted(st), uv.Style{Fg: th.Muted}},
 			"workspace": {name, nst}, "branch": {branch, uv.Style{Fg: th.Muted}}, "git_status": {status, uv.Style{Fg: th.Muted}},
 		}
 		lines := drawRows(buf, 1+indent, y, sw-2-indent, spaceRowsCfg, vals, rowBg)
@@ -401,9 +401,9 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		}
 		vals := map[string]cell{
 			"state_icon":              {stateGlyph(st, m.cfg.UI.StatusIndicators), uv.Style{Fg: th.stateColor(st)}},
-			"state_text":              {st, uv.Style{Fg: th.Muted}},
+			"state_text":              {dotted(st), uv.Style{Fg: th.Muted}},
 			"workspace":               {ws, uv.Style{Fg: th.Text}},
-			"tab":                     {tab, uv.Style{Fg: th.Muted}},
+			"tab":                     {dotted(tab), uv.Style{Fg: th.Muted}},
 			"pane":                    {pn, uv.Style{Fg: th.Muted}},
 			"agent":                   {m.agentName(a), uv.Style{Fg: th.Muted}},
 			"terminal_title":          {a.Title, uv.Style{Fg: th.Muted}},
@@ -685,4 +685,11 @@ func strftime(t time.Time, f string) string {
 	r := strings.NewReplacer("%Y", "2006", "%m", "01", "%d", "02", "%H", "15", "%M", "04", "%S", "05",
 		"%a", "Mon", "%b", "Jan", "%e", "_2", "%I", "03", "%p", "PM", "%y", "06", "%A", "Monday", "%B", "January")
 	return t.Format(r.Replace(f))
+}
+
+func dotted(s string) string {
+	if s == "" {
+		return ""
+	}
+	return "· " + s
 }

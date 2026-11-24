@@ -58,8 +58,17 @@ type cell struct {
 
 // drawRows draws token lines from x,y; returns the lines used.
 func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, bg color.Color) int {
+	// Lines under a leading state icon start under the text, not the icon.
+	hang := 0
+	if len(rows) > 0 && len(rows[0]) > 0 && rows[0][0].name == "state_icon" {
+		hang = 2
+	}
 	for i, line := range rows {
 		cx := x
+		if i > 0 {
+			cx += hang
+		}
+		start := cx
 		for _, tk := range line {
 			v, ok := vals[tk.name]
 			if !ok || v.text == "" {
@@ -76,7 +85,7 @@ func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, 
 			if tk.dim {
 				st.Attrs |= uv.AttrFaint
 			}
-			if cx > x && x+w-cx > 1 {
+			if cx > start && x+w-cx > 1 {
 				cx++
 			}
 			cx += text(buf, cx, y+i, x+w-cx, v.text, st)
