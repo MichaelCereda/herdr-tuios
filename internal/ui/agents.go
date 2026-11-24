@@ -1,0 +1,178 @@
+package ui
+
+import (
+	"os/exec"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"herdr-tuios/internal/doc"
+	"herdr-tuios/internal/hc"
+)
+
+// Programs herdr knows as agents (its bundled detection manifests).
+var knownAgents = map[string]string{
+	"claude": "claude", "claude-code": "claude", "codex": "codex", "amp": "amp", "antigravity": "antigravity",
+	"cline": "cline", "cursor-agent": "cursor", "cursor": "cursor", "devin": "devin", "droid": "droid",
+	"gemini": "gemini", "copilot": "copilot", "github-copilot": "copilot", "grok": "grok", "hermes": "hermes",
+	"kilo": "kilo", "kimi": "kimi", "kiro": "kiro", "kiro-cli": "kiro", "letta": "letta", "maki": "maki",
+	"muse": "muse", "opencode": "opencode", "pi": "pi", "qodercli": "qoder", "qwen": "qwen", "crush": "crush",
+	"aider": "aider", "goose": "goose", "omp": "omp", "mastracode": "mastracode",
+}
+
+// isAgent: the program reports status (OSC 7501) or is a known agent.
+func isAgent(t *hc.Terminal) bool {
+	if t.Status != nil || len(t.Records) > 0 {
+		return true
+	}
+	_, ok := knownAgents[t.Program()]
+	return ok
+}
+
+func (m *Model) agentName(t *hc.Terminal) string {
+	p := t.Program()
+	if n, ok := knownAgents[p]; ok {
+		return n
+	}
+	return p
+}
+
+func (m *Model) agentSort() string {
+	if m.view.AgentSort != "" {
+		return m.view.AgentSort
+	}
+	return m.cfg.UI.AgentPanelSort
+}
+
+// agentList is every agent shown in a space, in panel order.
+func (m *Model) agentList() []*hc.Terminal {
+	type entry struct {
+		t     *hc.Terminal
+		order int
+	}
+	var out []entry
+	i := 0
+	for _, s := range m.doc.Spaces {
+		for _, tb := range s.Tabs {
+			for _, p := range tb.Root.Panes() {
+				i++
+				if t := m.terms[p.Terminal]; t != nil && t.State == "live" && isAgent(t) {
+					out = append(out, entry{t, i})
+				}
+			}
+		}
+	}
+	if m.agentSort() == "priority" {
+		sort.SliceStable(out, func(a, b int) bool {
+			ra, rb := rank(out[a].t.AgentState()), rank(out[b].t.AgentState())
+			if ra != rb {
+				return ra > rb
+			}
+			return out[a].order < out[b].order
+		})
+	}
+	res := make([]*hc.Terminal, len(out))
+	for j, e := range out {
+		res[j] = e.t
+	}
+	return res
+}
+
+// Git info per space folder, refreshed in the background.
+var gitCache = struct {
+	sync.Mutex
+	m    map[string]string
+	when map[string]time.Time
+}{m: map[string]string{}, when: map[string]time.Time{}}
+
+type gitMsg struct{}
+
+func (m *Model) gitLine(s *doc.Space) string {
+	if s.Folder == "" {
+		return ""
+	}
+	return gitInfo(s.Folder, m.post)
+}
+
+func gitInfo(folder string, post func(tea.Msg)) string {
+	gitCache.Lock()
+	v, ok := gitCache.m[folder]
+	stale := time.Since(gitCache.when[folder]) > 5*time.Second
+	if stale {
+		gitCache.when[folder] = time.Now()
+	}
+	gitCache.Unlock()
+	if stale {
+		go func() {
+			line := readGit(folder)
+			gitCache.Lock()
+			changed := gitCache.m[folder] != line
+			gitCache.m[folder] = line
+			gitCache.Unlock()
+			if changed && post != nil {
+				post(gitMsg{})
+			}
+		}()
+	}
+	if !ok {
+		return ""
+	}
+	return v
+}
+
+// readGit is "branch ↑1 ↓2 +3 ~4 ?5" for a folder, or "" outside git.
+func readGit(folder string) string {
+	out, err := exec.Command("git", "-C", folder, "status", "--porcelain=v2", "--branch").Output()
+	if err != nil {
+		return ""
+	}
+	var branch string
+	var ahead, behind, staged, changed, untracked int
+	for _, l := range strings.Split(string(out), "\n") {
+		switch {
+		case strings.HasPrefix(l, "# branch.head "):
+			branch = strings.TrimPrefix(l, "# branch.head ")
+		case strings.HasPrefix(l, "# branch.ab "):
+			f := strings.Fields(strings.TrimPrefix(l, "# branch.ab "))
+			if len(f) == 2 {
+				ahead, _ = strconv.Atoi(strings.TrimPrefix(f[0], "+"))
+				behind, _ = strconv.Atoi(strings.TrimPrefix(f[1], "-"))
+			}
+		case strings.HasPrefix(l, "1 ") || strings.HasPrefix(l, "2 "):
+			if len(l) > 3 {
+				if l[2] != '.' {
+					staged++
+				}
+				if l[3] != '.' {
+					changed++
+				}
+			}
+		case strings.HasPrefix(l, "? "):
+			untracked++
+		}
+	}
+	if branch == "(detached)" {
+		branch = "detached"
+	}
+	parts := []string{branch}
+	if ahead > 0 {
+		parts = append(parts, "↑"+strconv.Itoa(ahead))
+	}
+	if behind > 0 {
+		parts = append(parts, "↓"+strconv.Itoa(behind))
+	}
+	if staged > 0 {
+		parts = append(parts, "+"+strconv.Itoa(staged))
+	}
+	if changed > 0 {
+		parts = append(parts, "~"+strconv.Itoa(changed))
+	}
+	if untracked > 0 {
+		parts = append(parts, "?"+strconv.Itoa(untracked))
+	}
+	return strings.Join(parts, " ")
+}

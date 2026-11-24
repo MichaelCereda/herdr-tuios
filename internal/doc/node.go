@@ -362,6 +362,7 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 		sum += c.weight()
 	}
 	pos := 0
+	starts := make([]int, len(kids)+1)
 	for i, c := range kids {
 		size := int(float64(avail)*c.weight()/sum + 0.5)
 		if i == len(kids)-1 {
@@ -376,17 +377,31 @@ func (n *Node) Layout(r Rect, out map[string]Rect, dividers *[]Divider) {
 		} else {
 			cr = Rect{r.X, r.Y + pos, r.W, size}
 		}
+		starts[i] = pos
 		c.Layout(cr, out, dividers)
 		pos += size
+		starts[i+1] = pos + 1
 		if i < len(kids)-1 {
-			if dividers != nil {
-				if horizontal {
-					*dividers = append(*dividers, Divider{Rect{r.X + pos, r.Y, 1, r.H}, true, n.ID, i})
-				} else {
-					*dividers = append(*dividers, Divider{Rect{r.X, r.Y + pos, r.W, 1}, false, n.ID, i})
-				}
-			}
 			pos++
+		}
+	}
+	if dividers != nil {
+		base := r.Y
+		if horizontal {
+			base = r.X
+		}
+		for i := 0; i < len(kids)-1; i++ {
+			at := base + starts[i+1] - 1
+			d := Divider{Vertical: horizontal, Parent: n.ID, Index: i, From: base + starts[i], To: base + starts[i+2] - 1}
+			if i+2 == len(kids) {
+				d.To = base + total
+			}
+			if horizontal {
+				d.Rect = Rect{at, r.Y, 1, r.H}
+			} else {
+				d.Rect = Rect{r.X, at, r.W, 1}
+			}
+			*dividers = append(*dividers, d)
 		}
 	}
 }
@@ -398,4 +413,19 @@ type Divider struct {
 	Vertical bool
 	Parent   string
 	Index    int // between child Index and Index+1
+	From, To int // the two children's span along the axis
+}
+
+// SetRatio moves the divider between children i and i+1 of parent so the
+// first takes frac (0..1) of their combined weight.
+func (root *Node) SetRatio(parent string, i int, frac float64) bool {
+	p := root.Find(parent)
+	if p == nil || i+1 >= len(p.Children) {
+		return false
+	}
+	frac = min(max(frac, 0.1), 0.9)
+	a, b := p.Children[i], p.Children[i+1]
+	total := a.weight() + b.weight()
+	a.Weight, b.Weight = total*frac, total*(1-frac)
+	return true
 }

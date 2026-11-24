@@ -1,0 +1,650 @@
+package ui
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"herdr-tuios/internal/config"
+	"herdr-tuios/internal/doc"
+	"herdr-tuios/internal/hc"
+)
+
+// runTerminal starts a program (or the default shell) in a new core
+// terminal labeled for its space and tab.
+func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd string, extra map[string]string) (string, error) {
+	labels := map[string]string{"herdr.space": space.ID, "herdr.tab": tab.ID, "herdr.seen": "0", "where": where(space, tab)}
+	for k, v := range extra {
+		if v == "" {
+			delete(labels, k)
+		} else {
+			labels[k] = v
+		}
+	}
+	params := map[string]any{
+		"cwd": cwd, "labels": labels, "keep": true, "no_parent": true,
+		"env": map[string]string{"TERM": "xterm-256color", "COLORTERM": "truecolor", "TERM_PROGRAM": "herdr"},
+	}
+	if len(argv) > 0 {
+		params["argv"] = argv
+	} else if sh := m.shellArgv(); len(sh) > 0 {
+		params["argv"] = sh
+	}
+	if m.geo.paneW > 0 {
+		params["size"] = map[string]int{"cols": m.geo.paneW, "rows": m.geo.paneH}
+	}
+	var res struct {
+		Address string `json:"address"`
+	}
+	if err := m.core.Call("terminal.run", params, &res); err != nil {
+		return "", err
+	}
+	return res.Address, nil
+}
+
+// shellArgv honors [terminal] default_shell / shell_mode; empty lets the
+// core pick the machine's shell.
+func (m *Model) shellArgv() []string {
+	sh := m.cfg.Terminal.DefaultShell
+	if sh == "" {
+		return nil
+	}
+	argv := []string{sh}
+	switch m.cfg.Terminal.ShellMode {
+	case "login":
+		argv = append(argv, "-l")
+	case "", "auto":
+		if runtime.GOOS == "darwin" {
+			argv = append(argv, "-l")
+		}
+	}
+	return argv
+}
+
+func where(s *doc.Space, t *doc.Tab) string {
+	name := s.Name
+	if name == "" {
+		name = filepath.Base(s.Folder)
+	}
+	tn := t.Name
+	if tn == "" {
+		for i, x := range s.Tabs {
+			if x.ID == t.ID {
+				tn = fmt.Sprint(i + 1)
+			}
+		}
+	}
+	return name + " / " + tn
+}
+
+// newCwd picks the folder for a new pane, tab or space ([terminal] new_cwd).
+func (m *Model) newCwd(space *doc.Space) string {
+	switch p := m.cfg.Terminal.NewCwd; p {
+	case "home":
+		h, _ := os.UserHomeDir()
+		return h
+	case "current":
+		return m.startDir
+	case "", "follow":
+		if t := m.focusedTerm(); t != nil && t.Folder() != "" {
+			return t.Folder()
+		}
+		if space != nil && space.Folder != "" {
+			return space.Folder
+		}
+		return m.startDir
+	default:
+		if strings.HasPrefix(p, "~") {
+			h, _ := os.UserHomeDir()
+			p = h + p[1:]
+		}
+		return p
+	}
+}
+
+func (m *Model) newSpace(name, folder string) {
+	if name == "" {
+		name = filepath.Base(folder)
+	}
+	var sid, tid string
+	err := m.mutate(func(d *doc.Document) bool {
+		s, t := d.NewSpace(name, folder)
+		sid, tid = s.ID, t.ID
+		return true
+	})
+	if err != nil {
+		m.flash(err.Error())
+		return
+	}
+	m.view.Active = sid
+	m.view.Tabs[sid] = tid
+	m.view.touch(sid)
+	m.addPane(sid, tid, "", doc.Row, nil, folder)
+}
+
+func (m *Model) newTab(name string) {
+	s := m.space()
+	if s == nil {
+		m.newSpace("", m.startDir)
+		return
+	}
+	cwd := m.newCwd(s)
+	var tid string
+	if err := m.mutate(func(d *doc.Document) bool {
+		ds := d.Space(s.ID)
+		if ds == nil {
+			return false
+		}
+		tid = ds.NewTab(name).ID
+		return true
+	}); err != nil {
+		m.flash(err.Error())
+		return
+	}
+	m.view.Tabs[s.ID] = tid
+	m.addPane(s.ID, tid, "", doc.Row, nil, cwd)
+}
+
+// addPane starts a terminal and puts it in the tab, split from `from`
+// (or after the last pane) along axis.
+func (m *Model) addPane(spaceID, tabID, from, axis string, argv []string, cwd string) string {
+	s := m.doc.Space(spaceID)
+	if s == nil {
+		return ""
+	}
+	t := s.Tab(tabID)
+	if t == nil {
+		return ""
+	}
+	addr, err := m.runTerminal(s, t, argv, cwd, nil)
+	if err != nil {
+		m.flash(err.Error())
+		return ""
+	}
+	p := doc.NewPane(addr)
+	if err := m.mutate(func(d *doc.Document) bool {
+		ds := d.Space(spaceID)
+		if ds == nil {
+			return false
+		}
+		dt := ds.Tab(tabID)
+		if dt == nil {
+			return false
+		}
+		if _, _, n := d.FindTerminal(addr); n != nil { // the desktop adopted it first
+			p = n
+			return false
+		}
+		if from != "" && dt.Root.Find(from) != nil {
+			dt.Root.Split(from, p, axis, false)
+		} else {
+			dt.Root.Add(p, axis)
+		}
+		return true
+	}); err != nil {
+		m.flash(err.Error())
+	}
+	m.view.Zoom[tabID] = false
+	m.view.Focus[tabID] = p.ID
+	m.view.save()
+	m.terms[addr] = &hc.Terminal{Address: addr, State: "live", Labels: map[string]string{"herdr.space": spaceID, "herdr.tab": tabID}}
+	return p.ID
+}
+
+func (m *Model) split(axis string) {
+	s, t, n := m.space(), m.tab(), m.focusedNode()
+	if s == nil || t == nil {
+		m.newTab("")
+		return
+	}
+	from := ""
+	if n != nil {
+		from = n.ID
+	}
+	m.addPane(s.ID, t.ID, from, axis, nil, m.newCwd(s))
+}
+
+// closePane ends the focused pane's program and removes it.
+func (m *Model) closeNode(tabID, nodeID string) {
+	t := m.findTab(tabID)
+	if t == nil {
+		return
+	}
+	n := t.Root.Find(nodeID)
+	if n == nil {
+		return
+	}
+	addr := n.Terminal
+	m.removeTerminalFromDoc(addr)
+	if addr != "" {
+		m.detach(addr)
+		go func() { _ = m.core.Call("terminal.kill", map[string]any{"terminal": addr}, nil) }()
+	}
+}
+
+// removeTerminalFromDoc drops a terminal's pane; an emptied tab goes, and
+// an emptied space goes.
+func (m *Model) removeTerminalFromDoc(addr string) {
+	_ = m.mutate(func(d *doc.Document) bool {
+		s, t, n := d.FindTerminal(addr)
+		if n == nil {
+			return false
+		}
+		t.Root.Remove(n.ID)
+		if len(t.Root.Panes()) == 0 {
+			s.RemoveTab(t.ID)
+			if len(s.Tabs) == 0 {
+				d.RemoveSpace(s.ID)
+			}
+		}
+		return true
+	})
+}
+
+func (m *Model) findTab(tabID string) *doc.Tab {
+	for _, s := range m.doc.Spaces {
+		if t := s.Tab(tabID); t != nil {
+			return t
+		}
+	}
+	return nil
+}
+
+func (m *Model) closeTab(tabID string) {
+	t := m.findTab(tabID)
+	if t == nil {
+		return
+	}
+	var addrs []string
+	for _, p := range t.Root.Panes() {
+		addrs = append(addrs, p.Terminal)
+	}
+	_ = m.mutate(func(d *doc.Document) bool {
+		for _, s := range d.Spaces {
+			if s.Tab(tabID) != nil {
+				s.RemoveTab(tabID)
+				if len(s.Tabs) == 0 {
+					d.RemoveSpace(s.ID)
+				}
+				return true
+			}
+		}
+		return false
+	})
+	m.killAll(addrs)
+}
+
+func (m *Model) closeSpace(spaceID string) {
+	s := m.doc.Space(spaceID)
+	if s == nil {
+		return
+	}
+	var addrs []string
+	for _, t := range s.Tabs {
+		for _, p := range t.Root.Panes() {
+			addrs = append(addrs, p.Terminal)
+		}
+	}
+	_ = m.mutate(func(d *doc.Document) bool {
+		if d.Space(spaceID) == nil {
+			return false
+		}
+		d.RemoveSpace(spaceID)
+		return true
+	})
+	m.killAll(addrs)
+	if m.view.Active == spaceID && len(m.doc.Spaces) > 0 {
+		m.view.Active = m.doc.Spaces[0].ID
+	}
+}
+
+func (m *Model) killAll(addrs []string) {
+	for _, a := range addrs {
+		m.detach(a)
+	}
+	go func() {
+		for _, a := range addrs {
+			_ = m.core.Call("terminal.kill", map[string]any{"terminal": a}, nil)
+		}
+	}()
+}
+
+func (m *Model) detach(addr string) {
+	if p := m.panes[addr]; p != nil {
+		p.Detach()
+		delete(m.panes, addr)
+	}
+}
+
+func (m *Model) renameSpace(id, name string) {
+	_ = m.mutate(func(d *doc.Document) bool {
+		if s := d.Space(id); s != nil && s.Name != name {
+			s.Name = name
+			return true
+		}
+		return false
+	})
+	m.relabelWhere(id)
+}
+
+func (m *Model) renameTab(id, name string) {
+	var sid string
+	_ = m.mutate(func(d *doc.Document) bool {
+		for _, s := range d.Spaces {
+			if t := s.Tab(id); t != nil && t.Name != name {
+				t.Name, sid = name, s.ID
+				return true
+			}
+		}
+		return false
+	})
+	if sid != "" {
+		m.relabelWhere(sid)
+	}
+}
+
+func (m *Model) renamePane(tabID, nodeID, name string) {
+	_ = m.mutate(func(d *doc.Document) bool {
+		for _, s := range d.Spaces {
+			if t := s.Tab(tabID); t != nil {
+				if n := t.Root.Find(nodeID); n != nil && n.Title != name {
+					n.Title = name
+					return true
+				}
+			}
+		}
+		return false
+	})
+}
+
+// relabelWhere refreshes the `where` label other clients show.
+func (m *Model) relabelWhere(spaceID string) {
+	s := m.doc.Space(spaceID)
+	if s == nil {
+		return
+	}
+	type lab struct{ addr, where string }
+	var all []lab
+	for _, t := range s.Tabs {
+		for _, p := range t.Root.Panes() {
+			all = append(all, lab{p.Terminal, where(s, t)})
+		}
+	}
+	go func() {
+		for _, l := range all {
+			_ = m.core.Call("terminal.label", map[string]any{"terminal": l.addr, "labels": map[string]string{"where": l.where}}, nil)
+		}
+	}()
+}
+
+func (m *Model) switchSpace(id string) {
+	if m.doc.Space(id) == nil || id == m.view.Active {
+		return
+	}
+	m.view.Active = id
+	m.view.touch(id)
+	m.view.save()
+	if n := m.focusedNode(); n != nil {
+		m.markSeen(n.Terminal)
+	}
+}
+
+func (m *Model) switchTab(id string) {
+	s := m.space()
+	if s == nil || s.Tab(id) == nil {
+		return
+	}
+	m.view.Tabs[s.ID] = id
+	m.view.save()
+	if n := m.focusedNode(); n != nil {
+		m.markSeen(n.Terminal)
+	}
+}
+
+func (m *Model) stepTab(d int) {
+	s, t := m.space(), m.tab()
+	if s == nil || t == nil || len(s.Tabs) < 2 {
+		return
+	}
+	i := (indexTab(s, t.ID) + d + len(s.Tabs)) % len(s.Tabs)
+	m.switchTab(s.Tabs[i].ID)
+}
+
+func indexTab(s *doc.Space, id string) int {
+	for i, t := range s.Tabs {
+		if t.ID == id {
+			return i
+		}
+	}
+	return 0
+}
+
+func (m *Model) moveTab(d int) {
+	s, t := m.space(), m.tab()
+	if s == nil || t == nil {
+		return
+	}
+	_ = m.mutate(func(dd *doc.Document) bool {
+		ds := dd.Space(s.ID)
+		if ds == nil {
+			return false
+		}
+		i := indexTab(ds, t.ID)
+		j := i + d
+		if j < 0 || j >= len(ds.Tabs) {
+			return false
+		}
+		ds.Tabs[i], ds.Tabs[j] = ds.Tabs[j], ds.Tabs[i]
+		return true
+	})
+	m.relabelWhere(s.ID)
+}
+
+func (m *Model) stepSpace(d int) {
+	if len(m.doc.Spaces) < 2 {
+		return
+	}
+	i := 0
+	for j, s := range m.doc.Spaces {
+		if s.ID == m.view.Active {
+			i = j
+		}
+	}
+	i = (i + d + len(m.doc.Spaces)) % len(m.doc.Spaces)
+	m.switchSpace(m.doc.Spaces[i].ID)
+}
+
+// focusDir moves focus to the nearest pane in a direction.
+func (m *Model) focusDir(dx, dy int) {
+	t, cur := m.tab(), m.focusedNode()
+	if t == nil || cur == nil {
+		return
+	}
+	if id := m.neighbor(cur.ID, dx, dy); id != "" {
+		m.setFocus(t.ID, id)
+	}
+}
+
+func (m *Model) neighbor(id string, dx, dy int) string {
+	rects := m.geo.paneRects
+	from, ok := rects[id]
+	if !ok {
+		return ""
+	}
+	best, bestScore := "", 1<<30
+	cx, cy := from.X+from.W/2, from.Y+from.H/2
+	for oid, r := range rects {
+		if oid == id {
+			continue
+		}
+		var gap, overlap int
+		switch {
+		case dx > 0:
+			gap = r.X - (from.X + from.W)
+			overlap = min(r.Y+r.H, from.Y+from.H) - max(r.Y, from.Y)
+		case dx < 0:
+			gap = from.X - (r.X + r.W)
+			overlap = min(r.Y+r.H, from.Y+from.H) - max(r.Y, from.Y)
+		case dy > 0:
+			gap = r.Y - (from.Y + from.H)
+			overlap = min(r.X+r.W, from.X+from.W) - max(r.X, from.X)
+		case dy < 0:
+			gap = from.Y - (r.Y + r.H)
+			overlap = min(r.X+r.W, from.X+from.W) - max(r.X, from.X)
+		}
+		if gap < 0 || overlap <= 0 {
+			continue
+		}
+		ox, oy := r.X+r.W/2, r.Y+r.H/2
+		score := gap*1000 + abs(ox-cx) + abs(oy-cy)
+		if score < bestScore {
+			best, bestScore = oid, score
+		}
+	}
+	return best
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}
+
+func (m *Model) cyclePane(d int) {
+	t, cur := m.tab(), m.focusedNode()
+	if t == nil || cur == nil {
+		return
+	}
+	panes := t.Root.Panes()
+	for i, p := range panes {
+		if p.ID == cur.ID {
+			m.setFocus(t.ID, panes[(i+d+len(panes))%len(panes)].ID)
+			return
+		}
+	}
+}
+
+func (m *Model) swapDir(dx, dy int) {
+	t, cur := m.tab(), m.focusedNode()
+	if t == nil || cur == nil {
+		return
+	}
+	other := m.neighbor(cur.ID, dx, dy)
+	if other == "" {
+		return
+	}
+	m.swapNodes(t.ID, cur.ID, other)
+}
+
+func (m *Model) swapNodes(tabID, a, b string) {
+	_ = m.mutate(func(d *doc.Document) bool {
+		for _, s := range d.Spaces {
+			if t := s.Tab(tabID); t != nil {
+				return t.Root.Swap(a, b)
+			}
+		}
+		return false
+	})
+	// Swap exchanges ids too, so focus follows the moved terminal.
+	m.view.Focus[tabID] = b
+}
+
+func (m *Model) resize(dx, dy int) {
+	t, cur := m.tab(), m.focusedNode()
+	if t == nil || cur == nil {
+		return
+	}
+	axis, delta := doc.Row, 0.05*float64(dx)
+	if dy != 0 {
+		axis, delta = doc.Column, 0.05*float64(dy)
+	}
+	_ = m.mutate(func(d *doc.Document) bool {
+		for _, s := range d.Spaces {
+			if dt := s.Tab(t.ID); dt != nil {
+				return dt.Root.Resize(cur.ID, axis, delta)
+			}
+		}
+		return false
+	})
+}
+
+func (m *Model) toggleZoom() {
+	if t := m.tab(); t != nil {
+		m.view.Zoom[t.ID] = !m.view.Zoom[t.ID]
+		m.view.save()
+	}
+}
+
+// attentionTarget is the most urgent agent: blocked first, then done.
+func (m *Model) attentionTarget() *hc.Terminal {
+	var best *hc.Terminal
+	for _, a := range m.agentList() {
+		st := a.AgentState()
+		if st != "blocked" && st != "done" {
+			continue
+		}
+		if best == nil || rank(st) > rank(best.AgentState()) {
+			best = a
+		}
+	}
+	return best
+}
+
+// focusTerminal shows the space and tab holding addr and focuses it.
+func (m *Model) focusTerminal(addr string) bool {
+	s, t, n := m.doc.FindTerminal(addr)
+	if n == nil {
+		return false
+	}
+	m.switchSpace(s.ID)
+	m.view.Tabs[s.ID] = t.ID
+	m.setFocus(t.ID, n.ID)
+	return true
+}
+
+// runCommand runs a [[keys.command]].
+func (m *Model) runCommand(c *config.Command) tea.Cmd {
+	switch c.Type {
+	case "plugin_action":
+		m.invokePluginAction(c.Action, "keybinding")
+		return nil
+	case "pane":
+		s, t := m.space(), m.tab()
+		if s == nil || t == nil {
+			return nil
+		}
+		addr, err := m.runTerminal(s, t, []string{"sh", "-c", c.Command}, m.newCwd(s), map[string]string{"herdr.space": "", "herdr.tab": ""})
+		if err != nil {
+			m.flash(err.Error())
+			return nil
+		}
+		m.openPopup(addr, "100%", "100%", c.Command, true)
+		return nil
+	case "popup":
+		s, t := m.space(), m.tab()
+		if s == nil || t == nil {
+			return nil
+		}
+		addr, err := m.runTerminal(s, t, []string{"sh", "-c", c.Command}, m.newCwd(s), map[string]string{"herdr.space": "", "herdr.tab": ""})
+		if err != nil {
+			m.flash(err.Error())
+			return nil
+		}
+		m.openPopup(addr, c.Width, c.Height, c.Command, true)
+		return nil
+	default: // shell: detached, in the background
+		cmd := exec.Command("sh", "-c", c.Command)
+		cmd.Dir = m.newCwd(m.space())
+		cmd.Env = append(os.Environ(), m.pluginEnvList(nil)...)
+		return func() tea.Msg {
+			err := cmd.Run()
+			return execDoneMsg{c.Command, err}
+		}
+	}
+}

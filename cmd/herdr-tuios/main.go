@@ -1,10 +1,55 @@
+// herdr-tuios: the Herdr terminal interface on herdr-core and tuios.
 package main
 
 import (
-	_ "charm.land/bubbletea/v2"
-	_ "charm.land/lipgloss/v2"
-	_ "tuios.dev/vt"
-	_ "github.com/pelletier/go-toml/v2"
+	"fmt"
+	"os"
+
+	tea "charm.land/bubbletea/v2"
+
+	"herdr-tuios/internal/config"
+	"herdr-tuios/internal/ui"
 )
 
-func main() {}
+var version = "0.1.0-dev"
+
+func main() {
+	if len(os.Args) > 1 {
+		os.Exit(cli(os.Args[1:]))
+	}
+	os.Exit(run())
+}
+
+func run() int {
+	if os.Getenv("HERDR_ENV") == "1" && os.Getenv("HERDR_TUIOS_ALLOW_NESTED") == "" {
+		fmt.Fprintln(os.Stderr, "herdr-tuios: already inside Herdr (set HERDR_TUIOS_ALLOW_NESTED=1 to nest)")
+		return 1
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "config:", err)
+	}
+	m, err := ui.New(cfg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
+		return 1
+	}
+	if err := m.Start(); err != nil {
+		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
+		return 1
+	}
+	p := tea.NewProgram(m)
+	m.SetSend(p.Send)
+	stop := m.Serve()
+	_, err = p.Run()
+	stop()
+	m.Close()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
+		return 1
+	}
+	if msg := m.ExitMessage(); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	return 0
+}
