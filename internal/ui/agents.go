@@ -176,3 +176,75 @@ func readGit(folder string) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+// Each folder's main checkout, when it is a linked worktree ("" otherwise).
+var mainCache = struct {
+	sync.Mutex
+	m map[string]*string
+}{m: map[string]*string{}}
+
+func (m *Model) worktreeMain(folder string) string {
+	mainCache.Lock()
+	v, ok := mainCache.m[folder]
+	if !ok {
+		mainCache.m[folder] = new(string)
+	}
+	mainCache.Unlock()
+	if !ok {
+		go func() {
+			main, top, ok := repoOf(folder)
+			res := ""
+			if ok && main != top {
+				res = main
+			}
+			mainCache.Lock()
+			*mainCache.m[folder] = res
+			mainCache.Unlock()
+			m.post(gitMsg{})
+		}()
+		return ""
+	}
+	mainCache.Lock()
+	defer mainCache.Unlock()
+	return *v
+}
+
+type spaceRow struct {
+	s      *doc.Space
+	child  bool // a worktree shown under its repo's space
+	parent bool // has worktree children
+}
+
+// sidebarSpaces orders spaces with worktrees nested under their repo.
+func (m *Model) sidebarSpaces() []spaceRow {
+	byFolder := map[string]*doc.Space{}
+	for _, s := range m.doc.Spaces {
+		if _, ok := byFolder[s.Folder]; !ok {
+			byFolder[s.Folder] = s
+		}
+	}
+	kids := map[string][]*doc.Space{}
+	isKid := map[string]bool{}
+	for _, s := range m.doc.Spaces {
+		if main := m.worktreeMain(s.Folder); main != "" {
+			if p := byFolder[main]; p != nil && p.ID != s.ID {
+				kids[p.ID] = append(kids[p.ID], s)
+				isKid[s.ID] = true
+			}
+		}
+	}
+	var out []spaceRow
+	for _, s := range m.doc.Spaces {
+		if isKid[s.ID] {
+			continue
+		}
+		out = append(out, spaceRow{s: s, parent: len(kids[s.ID]) > 0})
+		if m.view.Collapsed[s.ID] {
+			continue
+		}
+		for _, k := range kids[s.ID] {
+			out = append(out, spaceRow{s: k, child: true})
+		}
+	}
+	return out
+}

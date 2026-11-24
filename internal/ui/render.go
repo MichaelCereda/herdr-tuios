@@ -267,7 +267,8 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	// Spaces.
 	text(buf, 1, 0, sw-1, "spaces", head)
 	y := 2
-	for i, s := range m.doc.Spaces {
+	for i, row := range m.sidebarSpaces() {
+		s := row.s
 		if y >= split-2 {
 			break
 		}
@@ -275,25 +276,38 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		rowBg := bg
 		if active {
 			rowBg = th.ActiveRowBg
+			if m.mode == modeNavigate {
+				rowBg = th.SelectionBg
+			}
 			fill(buf, uv.Rect(0, y, sw, 2), rowBg)
+		}
+		indent := 0
+		if row.child {
+			indent = 2
 		}
 		st := m.spaceState(s)
 		glyph := stateGlyph(st, m.cfg.UI.StatusIndicators)
 		if st == "" {
 			glyph = "·"
 		}
-		text(buf, 1, y, 1, glyph, uv.Style{Fg: th.stateColor(st), Bg: rowBg})
+		text(buf, 1+indent, y, 1, glyph, uv.Style{Fg: th.stateColor(st), Bg: rowBg})
 		name := spaceName(s)
+		if row.child {
+			name = "↳ " + name
+		}
+		if row.parent && m.view.Collapsed[s.ID] {
+			name += " ▸"
+		}
 		nst := uv.Style{Fg: th.Text, Bg: rowBg}
 		if active {
 			nst.Attrs = uv.AttrBold
 		}
-		text(buf, 3, y, sw-4, name, nst)
+		text(buf, 3+indent, y, sw-4-indent, name, nst)
 		if i < 9 && active {
 			textRight(buf, sw, y, 3, fmt.Sprint(i+1), uv.Style{Fg: th.Muted, Bg: rowBg})
 		}
 		info := m.gitLine(s)
-		text(buf, 3, y+1, sw-4, info, uv.Style{Fg: th.Muted, Bg: rowBg})
+		text(buf, 3+indent, y+1, sw-4-indent, info, uv.Style{Fg: th.Muted, Bg: rowBg})
 		g.spaceRows = append(g.spaceRows, hit{0, sw, y, s.ID}, hit{0, sw, y + 1, s.ID})
 		y += 2
 	}

@@ -447,18 +447,20 @@ func (m *Model) moveTab(d int) {
 	m.relabelWhere(s.ID)
 }
 
+// stepSpace moves through spaces in sidebar order.
 func (m *Model) stepSpace(d int) {
-	if len(m.doc.Spaces) < 2 {
+	rows := m.sidebarSpaces()
+	if len(rows) < 2 {
 		return
 	}
 	i := 0
-	for j, s := range m.doc.Spaces {
-		if s.ID == m.view.Active {
+	for j, r := range rows {
+		if r.s.ID == m.view.Active {
 			i = j
 		}
 	}
-	i = (i + d + len(m.doc.Spaces)) % len(m.doc.Spaces)
-	m.switchSpace(m.doc.Spaces[i].ID)
+	i = (i + d + len(rows)) % len(rows)
+	m.switchSpace(rows[i].s.ID)
 }
 
 // focusDir moves focus to the nearest pane in a direction.

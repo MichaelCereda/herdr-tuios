@@ -554,7 +554,7 @@ func (m *Manager) Logs() []Log {
 // Panel is a [[panels]] entry: a program docked beside the panes.
 type Panel struct {
 	Qualified, Title, Place, Size, Key, Root string
-	Command                                   []string
+	Command                                  []string
 }
 
 // Panels lists the panels of enabled plugins.
