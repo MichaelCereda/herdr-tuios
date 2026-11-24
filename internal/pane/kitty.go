@@ -303,3 +303,6 @@ func (p *Pane) HasImages() bool {
 	defer p.mu.Unlock()
 	return p.kitty != nil && len(p.kitty.ids) > 0
 }
+
+// CurrentGraphics is the graphics setup in effect (nil: off).
+func CurrentGraphics() *Graphics { return graphics.Load() }

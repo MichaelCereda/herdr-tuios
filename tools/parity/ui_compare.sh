@@ -28,6 +28,8 @@ step() {
   echo "captured $f $name"
 }
 step "start"
+step "styled glyphs" "printf '\\033[2J\\033[H\\033[38;2;10;20;30;48;2;200;100;50mA\\356\\202\\260B\\033[0m\\033[38;2;254;231;97m\\356\\202\\260\\033[0m end\\n'" '<enter>' '<sleep500ms>'
+step "clear again" 'clear' '<enter>' '<sleep500ms>'
 step "split right (ctrl+b v)" '<c-b>' v
 step "new tab named work (ctrl+b c)" '<c-b>' c '<sleep300ms>' work '<enter>'
 step "split down (ctrl+b -)" '<c-b>' -

@@ -9,7 +9,8 @@ for f in sorted(glob.glob(sys.argv[1] + "/*-herdr.ansi")):
     step = f.split("/")[-1][:2]
     for y, (ra, rb) in enumerate(zip(a, b)):
         for x, (ca, cb) in enumerate(zip(ra, rb)):
-            if (ca[1], ca[2]) != (cb[1], cb[2]):
+            blank = ca[0] == " " and cb[0] == " "
+            if (blank and ca[2] != cb[2]) or (not blank and (ca[1], ca[2]) != (cb[1], cb[2])):
                 k = ((ca[1], ca[2]), (cb[1], cb[2]))
                 if k not in seen:
                     seen[k] = [step, y, x, ca[0], 0]

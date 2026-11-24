@@ -209,8 +209,9 @@ func (m *Model) View() tea.View {
 		text(buf, r.X+1, r.Y+r.H-1, r.W-2, " "+m.errText+" ", uv.Style{Fg: th.PanelBg, Bg: th.Yellow})
 	}
 	if m.overlay != nil {
+		m.overlayCursor = nil
 		m.overlay.draw(m, buf)
-		cursor = nil
+		cursor = m.overlayCursor
 	}
 	if m.mode == modeCopy {
 		cursor = m.drawCopy(buf)
@@ -470,7 +471,11 @@ func (m *Model) drawRail(buf uv.Screen, sw int) {
 	for x := 0; x < sw; x++ { // the spaces/agents rule runs through the rail, as in herdr
 		buf.SetCell(x, m.height/2, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.SurfaceDim, Bg: th.SidebarBg}})
 	}
-	text(buf, 1, m.height-1, 1, "»", uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
+	rs := uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg}
+	if m.menuAttention() {
+		rs = uv.Style{Fg: th.Accent, Bg: th.SidebarBg, Attrs: uv.AttrBold}
+	}
+	text(buf, 1, m.height-1, 1, "»", rs)
 	g.collapse = hit{0, sw, m.height - 1, "collapse"}
 }
 

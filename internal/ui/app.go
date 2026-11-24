@@ -3,6 +3,8 @@ package ui
 
 import (
 	"encoding/json"
+	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"sort"
@@ -85,27 +87,29 @@ type Model struct {
 	// Last frame's geometry, for the mouse.
 	geo geometry
 
-	redrawPending atomic.Bool
-	copy          *copyState
-	sel           *selection
-	lastFocus     map[string]string // tab id → previous focused pane id
-	statusText    []string
-	quitting      bool
-	detachOnly    bool
-	notified      map[string]string // terminal → last notified state
-	popup         *popupPane
-	panels        map[string]*panelState
-	panelFocus    string
-	closing       map[string]bool              // terminals being closed: never adopt them back
-	seq           uint64                       // last applied event sequence number
-	meta          map[string]map[string]string // pane or space id → reported tokens
-	detected      map[string]*detected         // screen-read agent states
-	reported      map[string]*reportedAgent    // states reported over the API (herdr integrations)
-	agentView     *agentView                   // agent.view.set
-	titleOverride string                       // client.window_title.set
-	pendingEnv    map[string]string            // environment for the next terminal started
-	attention     bool                         // the menu has something new (integration updates)
-	attnChecked   time.Time
+	redrawPending  atomic.Bool
+	copy           *copyState
+	sel            *selection
+	lastFocus      map[string]string // tab id → previous focused pane id
+	statusText     []string
+	quitting       bool
+	detachOnly     bool
+	notified       map[string]string // terminal → last notified state
+	popup          *popupPane
+	panels         map[string]*panelState
+	panelFocus     string
+	closing        map[string]bool              // terminals being closed: never adopt them back
+	seq            uint64                       // last applied event sequence number
+	meta           map[string]map[string]string // pane or space id → reported tokens
+	detected       map[string]*detected         // screen-read agent states
+	reported       map[string]*reportedAgent    // states reported over the API (herdr integrations)
+	agentView      *agentView                   // agent.view.set
+	titleOverride  string                       // client.window_title.set
+	pendingEnv     map[string]string            // environment for the next terminal started
+	attention      bool                         // the menu has something new (integration updates)
+	attnChecked    time.Time
+	hostFg, hostBg string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
+	overlayCursor  *tea.Cursor
 }
 
 // New connects to the core and loads state.
@@ -469,7 +473,7 @@ func (m *Model) flash(msg string) {
 
 // Init starts the clock.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tick(), m.statusCmds(), m.detectTick())
+	return tea.Batch(tick(), m.statusCmds(), m.detectTick(), tea.RequestBackgroundColor, tea.RequestForegroundColor)
 }
 
 func tick() tea.Cmd {
@@ -483,4 +487,39 @@ func (m *Model) Close() {
 	}
 	m.view.save()
 	m.core.Close()
+}
+
+// display is what this viewer's terminal looks like, for the core to
+// answer programs' colour and cell-size queries (as the desktop app does).
+func (m *Model) display() *hc.Display {
+	d := &hc.Display{Fg: m.hostFg, Bg: m.hostBg}
+	if g := pane.CurrentGraphics(); g != nil && g.CellW > 0 {
+		d.Cell = []int{g.CellW, g.CellH}
+	} else if w, h := cellPixels(); w > 0 {
+		d.Cell = []int{w, h}
+	}
+	if d.Fg == "" && d.Bg == "" && d.Cell == nil {
+		return nil
+	}
+	return d
+}
+
+// sendFacts tells every attached terminal the new display facts.
+func (m *Model) sendFacts() {
+	d := m.display()
+	if d == nil {
+		return
+	}
+	pane.SetDisplay(d)
+	for _, p := range m.panes {
+		p.Facts(d)
+	}
+}
+
+func colorHex(c color.Color) string {
+	if c == nil {
+		return ""
+	}
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
 }

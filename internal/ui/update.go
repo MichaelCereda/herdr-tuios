@@ -23,7 +23,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.ForegroundColorMsg:
+		m.hostFg = colorHex(msg.Color)
+		m.sendFacts()
 	case tea.BackgroundColorMsg:
+		m.hostBg = colorHex(msg.Color)
+		m.sendFacts()
 		dark := msg.IsDark()
 		if dark != m.dark {
 			m.dark = dark

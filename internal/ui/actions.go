@@ -53,6 +53,9 @@ func (m *Model) runTerminal(space *doc.Space, tab *doc.Tab, argv []string, cwd s
 	if m.geo.paneW > 0 {
 		params["size"] = map[string]int{"cols": m.geo.paneW, "rows": m.geo.paneH}
 	}
+	if d := m.display(); d != nil {
+		params["display"] = d
+	}
 	var res struct {
 		Address string `json:"address"`
 	}

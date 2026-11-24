@@ -44,11 +44,10 @@ func (m *Model) enterCopy() {
 	cs.cols, cs.rows = p.Size()
 	sb := p.ScrollbackLen()
 	cs.top = max(sb-p.ScrollOffset(), 0)
-	cs.cy = min(cs.top+cs.rows-1, len(cs.lines)-1)
-	// Start on the last line with text in view.
-	for cs.cy > cs.top && len(cs.lines[cs.cy]) == 0 {
-		cs.cy--
-	}
+	// As herdr: start where the terminal's cursor is.
+	cx, cy := p.Cursor()
+	cs.cy = min(sb+cy, len(cs.lines)-1)
+	cs.cx = cx
 	m.copy = cs
 	m.mode = modeCopy
 }

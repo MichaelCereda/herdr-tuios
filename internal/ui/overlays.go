@@ -169,7 +169,8 @@ func (p *prompt) draw(m *Model, buf uv.Screen) {
 	for x := i.X; x < i.X+i.W; x++ {
 		buf.SetCell(x, i.Y+2, &uv.Cell{Content: " ", Width: 1, Style: uv.Style{Fg: th.Text, Bg: th.Surface0}})
 	}
-	p.f.draw(buf, i.X+1, i.Y+2, i.W-1, uv.Style{Fg: th.Text, Bg: th.Surface0}, th.Text)
+	text(buf, i.X+1, i.Y+2, i.W-1, p.f.String(), uv.Style{Fg: th.Text, Bg: th.Surface0})
+	m.overlayCursor = tea.NewCursor(i.X+1+ansi.StringWidth(string(p.f.r[:p.f.pos])), i.Y+2) // the terminal's own cursor, as herdr
 	ws, gap := []int{8, 10, 12}, 2
 	x := i.X + (i.W-(8+10+12+2*gap))/2
 	y := i.Y + min(3, i.H-1)

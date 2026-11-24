@@ -5,7 +5,9 @@ package pane
 import (
 	"bytes"
 	"encoding/json"
+	"image/color"
 	"sync"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -48,7 +50,7 @@ func Attach(c *hc.Client, addr string, cols, rows int, dirty func(), onClip func
 		ClipboardSet: func(_, content string) { p.clips = append(p.clips, content) },
 	})
 	p.setupKitty()
-	s, _, err := c.Attach(addr, cols, rows, 2000, nil)
+	s, _, err := c.Attach(addr, cols, rows, 2000, Display())
 	if err != nil {
 		p.term.Close()
 		return nil, err
@@ -287,6 +289,14 @@ func (p *Pane) Draw(buf uv.Screen, r uv.Rectangle) (cx, cy int, ok bool) {
 	defer p.mu.Unlock()
 	w, h := min(r.Dx(), p.cols), min(r.Dy(), p.rows)
 	blank := uv.EmptyCell
+	gc := p.term.GuestColors()
+	resFg, resBg := gc.Fg, gc.Bg
+	if resFg == nil {
+		resFg = ghosttyFg
+	}
+	if resBg == nil {
+		resBg = ghosttyBg
+	}
 	for y := 0; y < h; y++ {
 		cell := p.line(y)
 		for x := 0; x < w; {
@@ -303,6 +313,21 @@ func (p *Pane) Draw(buf uv.Screen, r uv.Rectangle) (cx, cy int, ok bool) {
 			}
 			if pc, ok := placeholderCell(c); ok {
 				c = pc
+			}
+			if c.Style.Attrs&uv.AttrReverse != 0 {
+				// As herdr: resolve reverse video against the pane's own
+				// colours, so it doesn't depend on the outer terminal's.
+				cc := *c
+				fg, bg := cc.Style.Fg, cc.Style.Bg
+				if fg == nil {
+					fg = resFg
+				}
+				if bg == nil {
+					bg = resBg
+				}
+				cc.Style.Fg, cc.Style.Bg = bg, fg
+				cc.Style.Attrs &^= uv.AttrReverse
+				c = &cc
 			}
 			buf.SetCell(r.Min.X+x, r.Min.Y+y, c)
 			x += max(c.Width, 1)
@@ -395,4 +420,34 @@ func (p *Pane) ClearHistory() {
 	p.term.ClearScrollback()
 	p.scroll = 0
 	p.mu.Unlock()
+}
+
+// Facts sends this viewer's display facts (colours, cell size).
+func (p *Pane) Facts(d *hc.Display) {
+	if d != nil {
+		_ = p.stream.Facts(d)
+	}
+}
+
+var display atomic.Pointer[hc.Display]
+
+// SetDisplay sets the display facts used when attaching.
+func SetDisplay(d *hc.Display) { display.Store(d) }
+
+// Display is the display facts used when attaching (nil: none known).
+func Display() *hc.Display { return display.Load() }
+
+// Ghostty's default colours: what a pane's background and foreground are
+// until its program sets them (herdr-core emulates Ghostty).
+var (
+	ghosttyFg = color.RGBA{0xff, 0xff, 0xff, 0xff}
+	ghosttyBg = color.RGBA{0x28, 0x2c, 0x34, 0xff}
+)
+
+// Cursor is the program's cursor position on its screen.
+func (p *Pane) Cursor() (int, int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	pos := p.term.CursorPosition()
+	return pos.X, pos.Y
 }

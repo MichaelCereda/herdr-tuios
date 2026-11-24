@@ -37,7 +37,10 @@ for f in sorted(glob.glob(sys.argv[1] + "/*-herdr.ansi")):
     for ra, rb in zip(a, b):
         for ca, cb in zip(ra, rb):
             n += 1
-            s += (ca[1], ca[2]) == (cb[1], cb[2])
+            if ca[0] == " " and cb[0] == " ":
+                s += ca[2] == cb[2]  # a blank shows only its background
+            else:
+                s += (ca[1], ca[2]) == (cb[1], cb[2])
     tot += n; same += s
     print(f"{f.split('/')[-1][:2]} {s}/{n} cells same colour")
-print(f"\n{same}/{tot} cells same colour")
+print(f"\n{same}/{tot} cells look the same (blank cells: background only)")

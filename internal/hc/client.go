@@ -430,6 +430,12 @@ func (s *Stream) Focus(on bool) error {
 	return s.c.send(s.Channel, KindFocus, b)
 }
 
+// Facts reports this viewer's display (colours, cell size) to the core.
+func (s *Stream) Facts(d *Display) error {
+	b, _ := json.Marshal(d)
+	return s.c.send(s.Channel, KindFacts, b)
+}
+
 // Credit returns n consumed bytes to the core.
 func (s *Stream) Credit(n int) error {
 	var b [4]byte
