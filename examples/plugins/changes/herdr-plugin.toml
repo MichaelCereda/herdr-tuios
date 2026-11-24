@@ -1,0 +1,27 @@
+id = "changes"
+name = "Changes"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Git changes of the focused pane's folder, docked right (the desktop app's changes panel)."
+
+[[panels]]
+id = "panel"
+title = "Changes"
+place = "right"
+size = "38%"
+key = "prefix+alt+c"
+command = ["sh", "./changes.sh"]
+
+[[actions]]
+id = "diff"
+title = "Changes: full diff in a popup"
+contexts = ["global", "pane"]
+command = ["sh", "-c", "$HERDR_BIN_PATH plugin pane open changes.diff"]
+
+[[panes]]
+id = "diff"
+title = "Diff"
+placement = "popup"
+width = "90%"
+height = "90%"
+command = ["sh", "-c", "cd \"$(printf '%s' \"$HERDR_PLUGIN_CONTEXT_JSON\" | sed -n 's/.*\"focused_pane_cwd\":\"\\([^\"]*\\)\".*/\\1/p')\" 2>/dev/null; git -c color.ui=always diff HEAD | less -R"]

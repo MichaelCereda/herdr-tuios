@@ -1,0 +1,125 @@
+# herdr-tuios
+
+The Herdr terminal interface, rebuilt on **herdr-core** and **tuios**.
+
+It does what `herdr` (the TUI) does — spaces, tabs, split panes, a sidebar
+that knows which agent is working, blocked or done, keyboard and mouse — in
+whatever terminal you already use. Underneath it is different:
+
+- **herdr-core (`hc`) runs every terminal.** herdr-tuios owns no PTYs and
+  no server. Quit it, update it or crash it and every program keeps running.
+- **Same spaces as the desktop app, live.** Both read and write the core's
+  `herdr-app` document and the `herdr.space` / `herdr.tab` / `herdr.seen`
+  labels. Open a tab in one and it shows in the other.
+- **tuios is the toolkit.** Each pane is a `tuios.dev/vt` emulator; key
+  encoding (kitty keyboard, modifyOtherKeys, legacy) comes from tuios.
+- **Plugins like the desktop's mods.** herdr plugins run unchanged, plus
+  docked panels, palette entries, key bindings, dialogs and storage.
+
+## Build and run
+
+```sh
+go build -o herdr-tuios ./cmd/herdr-tuios
+./herdr-tuios                      # opens (or creates) a space for this folder
+./herdr-tuios --session work       # an isolated herdr-core session
+./herdr-tuios --remote box         # a core on another machine, over ssh
+```
+
+Needs herdr-core installed (`hc` on PATH, or `HERDR_TUIOS_HC=/path/to/hc`).
+`ctrl+b q` detaches; run it again to come back.
+
+## Keys
+
+herdr's defaults, prefix `ctrl+b`:
+
+| | |
+|---|---|
+| `v` / `-` | split right / down |
+| `h j k l` · `H J K L` | focus · swap pane |
+| `tab` / `shift+tab` | next / previous pane |
+| `x` · `z` · `r` | close · zoom · resize mode |
+| `c` · `n` / `p` · `1..9` | new tab · next / previous · go to tab |
+| `T` · `X` | rename · close tab |
+| `N` · `W` · `D` · `G` | new · rename · close space · new worktree |
+| `w` | navigate mode (spaces with ↑↓, panes with hjkl) |
+| `g` | go to any agent or terminal (`/` search, `b w i d` filter) |
+| `o` | jump to the agent that needs you |
+| `[` | copy mode (vi motions, `/` `?` search, `v` `V` select, `y` yank) |
+| `e` | scrollback in `$EDITOR` |
+| `:` | command palette |
+| `s` · `?` · `b` · `R` · `q` | settings · keys · sidebar · reload config · detach |
+
+Mouse: click to focus, drag dividers and the sidebar edge, drag to select
+(copies), double-click a word, wheel scrolls history, ctrl+click opens
+links, right-click for menus.
+
+## Config
+
+`~/.config/herdr-tuios/config.toml`, in herdr's format — when it doesn't
+exist, herdr's own `~/.config/herdr/config.toml` is read, so your keys,
+theme and UI settings carry over. `herdr-tuios --default-config` prints the
+template. Supported: `[keys]` (every action, `prefix`, `[[keys.command]]`
+shell/pane/popup/plugin_action), `[theme]` (all herdr themes, `custom`,
+`auto_switch`), `[ui]` (sidebar, tab bar, `tab_bar_right` entries, borders,
+mouse, `window_title`, agent panel order, indicators, `[ui.toast]`,
+`[ui.sound]`), `[terminal]` (shell, new_cwd), `[worktrees]`.
+
+Themes can also be files in `~/.config/herdr-tuios/themes/` (`.toml` with
+herdr's tokens) — and the desktop app's themes in
+`~/.config/herdr-app/themes/*.json` show up too.
+
+## Plugins
+
+See [docs/plugins.md](docs/plugins.md). In short: a folder with a
+`herdr-plugin.toml`; actions, event hooks, panes, link handlers (herdr's
+format), plus **panels** docked beside the panes, palette entries, key
+bindings, `ui prompt|confirm|pick` dialogs and a `store` kept in the core.
+Examples in `examples/plugins/` (`changes` and `files` are the desktop
+app's panels, as plugins).
+
+```sh
+herdr-tuios plugin link examples/plugins/changes
+herdr-tuios plugin install owner/repo
+```
+
+## Drive it from scripts and agents
+
+Every pane gets `HERDR_TUIOS=1`, `HERDR_BIN_PATH` and `HERDR_SOCKET_PATH`:
+
+```sh
+herdr-tuios pane split --direction down --command "npm test"
+herdr-tuios agent list
+herdr-tuios notification show "Build done" --sound done
+herdr-tuios action invoke command_palette
+herdr-tuios api call workspace.list
+```
+
+## Parity with herdr 0.9.5
+
+| herdr | herdr-tuios |
+|---|---|
+| spaces, tabs, BSP splits, zoom, swap, resize, rename | yes (shared with the desktop app) |
+| persistence across detach / restart | herdr-core keeps programs running; kept terminals come back as shells after a reboot |
+| agent states, done/seen, sidebar agents (grouped/priority) | yes, from the core's OSC 7501 status |
+| notifications: in-app, terminal, system, sounds | yes |
+| help, go to, settings, context and global menus, confirm | yes |
+| copy mode, edit scrollback, mouse selection, links | yes |
+| worktrees (new, open, remove; nested in the sidebar) | yes |
+| popups and `[[keys.command]]` | yes |
+| several machines in one sidebar, `--remote` | yes, through `hc machine` |
+| plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
+| CLI / socket API | the common subset, herdr's names |
+| not (yet) | agent resume after a reboot (`claude --resume`), kitty graphics passthrough, custom sidebar row tokens, pane metadata reports, scrollbars |
+
+## Development
+
+Tests and manual runs use isolated cores — never your real one:
+
+```sh
+go test ./...                                   # uses HC_SESSION=tuitest
+HC_SESSION=tuidev hc run --bg --name tui ./herdr-tuios
+HC_SESSION=tuidev go run ./tools/hcshot tui '<c-b>' v   # type keys, print the screen
+```
+
+Design: [docs/superpowers/specs/2026-11-24-herdr-tuios-design.md](docs/superpowers/specs/2026-11-24-herdr-tuios-design.md).
+Key encoding adapted from tuios (MIT, see NOTICE).

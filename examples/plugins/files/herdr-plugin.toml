@@ -1,0 +1,19 @@
+id = "files"
+name = "Files"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Browse the focused pane's folder in a docked panel; opens files in $EDITOR popups."
+
+[[panels]]
+id = "tree"
+title = "Files"
+place = "left"
+size = "30"
+key = "prefix+alt+e"
+command = ["sh", "./files.sh"]
+
+[[actions]]
+id = "open"
+title = "Files: open a file…"
+contexts = ["global"]
+command = ["sh", "./open.sh"]
