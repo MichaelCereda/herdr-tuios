@@ -12,7 +12,8 @@ whatever terminal you already use. Underneath it is different:
   `herdr-app` document and the `herdr.space` / `herdr.tab` / `herdr.seen`
   labels. Open a tab in one and it shows in the other.
 - **tuios is the toolkit.** Each pane is a `tuios.dev/vt` emulator; key
-  encoding (kitty keyboard, modifyOtherKeys, legacy) comes from tuios.
+  encoding (kitty keyboard, modifyOtherKeys, legacy) comes from tuios, and
+  `tuios.dev/harness` reads the state of agents that don't report it.
 - **Plugins like the desktop's mods.** herdr plugins run unchanged, plus
   docked panels, palette entries, key bindings, dialogs and storage.
 
@@ -100,7 +101,7 @@ herdr-tuios api call workspace.list
 |---|---|
 | spaces, tabs, BSP splits, zoom, swap, resize, rename | yes (shared with the desktop app) |
 | persistence across detach / restart | herdr-core keeps programs running; after a reboot kept terminals come back as shells and claude / codex / opencode are resumed (`[session] resume_agents_on_restore`) |
-| agent states, done/seen, sidebar agents (grouped/priority) | yes, from the core's OSC 7501 status |
+| agent states, done/seen, sidebar agents (grouped/priority) | yes: the program's OSC 7501 report, else its screen read with tuios's harness manifests (overrides in `~/.config/herdr-tuios/agent-detection/`) |
 | notifications: in-app, terminal, system, sounds | yes |
 | help, go to, settings, context and global menus, confirm | yes |
 | copy mode, edit scrollback, mouse selection, links | yes |
@@ -110,7 +111,7 @@ herdr-tuios api call workspace.list
 | plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
 | CLI / socket API | the common subset, herdr's names |
 | sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
-| not (yet) | kitty graphics passthrough to the outer terminal; screen-based agent detection (status comes from programs that report OSC 7501) |
+| not (yet) | kitty graphics passthrough to the outer terminal |
 
 ## Development
 

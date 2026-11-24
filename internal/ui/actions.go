@@ -616,11 +616,11 @@ func (m *Model) toggleZoom() {
 func (m *Model) attentionTarget() *hc.Terminal {
 	var best *hc.Terminal
 	for _, a := range m.agentList() {
-		st := a.AgentState()
+		st := m.stateOf(a)
 		if st != "blocked" && st != "done" {
 			continue
 		}
-		if best == nil || rank(st) > rank(best.AgentState()) {
+		if best == nil || rank(st) > rank(m.stateOf(best)) {
 			best = a
 		}
 	}

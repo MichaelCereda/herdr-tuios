@@ -56,6 +56,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash(msg.label + ": " + msg.err.Error())
 		}
+	case detectMsg:
+		return m, m.onDetect(msg)
+	case detectAgainMsg:
+		return m, m.detectTick()
 	case ctlMsg:
 		return m, m.onCtl(msg)
 	case clipMsg:
@@ -111,7 +115,7 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	m.seq = max(m.seq, ev.Params.Seq)
 	var before string
 	if t := m.terms[ev.Params.Terminal]; t != nil {
-		before = t.AgentState()
+		before = m.stateOf(t)
 	}
 	if name := hc.Apply(m.terms, ev); name == doc.Name {
 		m.fetchDocAsync(ev.Params.Machine)
@@ -142,7 +146,7 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 		}
 	}
 	if t := m.terms[addr]; t != nil {
-		after := t.AgentState()
+		after := m.stateOf(t)
 		if after != before {
 			m.plugins.Event("pane.agent_status_changed", map[string]any{"pane_id": addr, "status": after, "previous": before}, m.pluginEnv(nil))
 			return m.notify(t, before, after)

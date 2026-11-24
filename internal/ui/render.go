@@ -347,7 +347,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	attn := m.attentionTarget()
 	dot := uv.Style{Fg: th.Muted, Bg: bg}
 	if attn != nil {
-		dot.Fg = th.stateColor(attn.AgentState())
+		dot.Fg = th.stateColor(m.stateOf(attn))
 	}
 	textRight(buf, sw, split-1, 6, "menu", muted)
 	text(buf, sw-6, split-1, 1, "●", dot)
@@ -379,7 +379,7 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		if sp != nil {
 			lastSpace = sp.ID
 		}
-		st := a.AgentState()
+		st := m.stateOf(a)
 		focused := false
 		if fn := m.focusedNode(); fn != nil && n != nil && fn.ID == n.ID {
 			focused = true
@@ -566,7 +566,7 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 				bc = th.Accent
 			}
 			if term != nil {
-				if st := term.AgentState(); st == "blocked" {
+				if st := m.stateOf(term); st == "blocked" {
 					bc = th.Red
 				}
 			}

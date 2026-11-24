@@ -29,8 +29,10 @@ func isAgent(t *hc.Terminal) bool {
 	if t.Status != nil || len(t.Records) > 0 {
 		return true
 	}
-	_, ok := knownAgents[t.Program()]
-	return ok
+	if _, ok := knownAgents[t.Program()]; ok {
+		return true
+	}
+	return harnessID(t) != ""
 }
 
 func (m *Model) agentName(t *hc.Terminal) string {
@@ -68,7 +70,7 @@ func (m *Model) agentList() []*hc.Terminal {
 	}
 	if m.agentSort() == "priority" {
 		sort.SliceStable(out, func(a, b int) bool {
-			ra, rb := rank(out[a].t.AgentState()), rank(out[b].t.AgentState())
+			ra, rb := rank(m.stateOf(out[a].t)), rank(m.stateOf(out[b].t))
 			if ra != rb {
 				return ra > rb
 			}

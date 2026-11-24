@@ -99,6 +99,7 @@ type Model struct {
 	closing       map[string]bool              // terminals being closed: never adopt them back
 	seq           uint64                       // last applied event sequence number
 	meta          map[string]map[string]string // pane or space id → reported tokens
+	detected      map[string]*detected         // screen-read agent states
 }
 
 // New connects to the core and loads state.
@@ -111,7 +112,7 @@ func New(cfg *config.Config) (*Model, error) {
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
 		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
-		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, detected: map[string]*detected{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
@@ -381,6 +382,9 @@ func (m *Model) setFocus(tabID, nodeID string) {
 // markSeen records that a person looked at a terminal's latest turn
 // (shared with the desktop app through the herdr.seen label).
 func (m *Model) markSeen(addr string) {
+	if d := m.detected[addr]; d != nil && d.state == "done" {
+		d.state = "idle"
+	}
 	t := m.terms[addr]
 	if t == nil || t.Turn <= seenTurn(t) {
 		return
@@ -429,7 +433,7 @@ func (m *Model) tabState(t *doc.Tab) string {
 	best := ""
 	for _, p := range t.Root.Panes() {
 		if term := m.terms[p.Terminal]; term != nil {
-			if st := term.AgentState(); rank(st) > rank(best) {
+			if st := m.stateOf(term); rank(st) > rank(best) {
 				best = st
 			}
 		}
@@ -458,7 +462,7 @@ func (m *Model) flash(msg string) {
 
 // Init starts the clock.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tick(), m.statusCmds())
+	return tea.Batch(tick(), m.statusCmds(), m.detectTick())
 }
 
 func tick() tea.Cmd {

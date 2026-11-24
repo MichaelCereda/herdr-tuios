@@ -31,7 +31,7 @@ func (m *Model) pluginContext(extra map[string]any) map[string]any {
 		if t := m.terms[n.Terminal]; t != nil {
 			ctx["focused_pane_cwd"] = t.Folder()
 			ctx["focused_pane_agent"] = m.agentName(t)
-			ctx["focused_pane_status"] = t.AgentState()
+			ctx["focused_pane_status"] = m.stateOf(t)
 		}
 	}
 	if s := m.plugins.Selection(); s != "" {

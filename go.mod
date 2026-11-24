@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.1.1
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261008173134-6b8d4baf91b4
-	github.com/charmbracelet/x/ansi v0.11.9
+	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/pelletier/go-toml/v2 v2.4.3
 	tuios.dev/vt v0.3.3
 )
@@ -26,5 +26,6 @@ require (
 	go.mitchellh.com/libghostty v0.0.0-20261107144202-b13f277ddcb2 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
+	tuios.dev/harness v0.0.0-20261120215113-0f1cffa25ec1 // indirect
 	tuios.dev/progstatus v0.1.0 // indirect
 )

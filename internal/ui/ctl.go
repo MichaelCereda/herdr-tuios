@@ -198,7 +198,7 @@ func (m *Model) paneJSON(s *doc.Space, t *doc.Tab, n *doc.Node) map[string]any {
 	if term := m.terms[n.Terminal]; term != nil {
 		out["cwd"] = term.Folder()
 		out["agent"] = m.agentName(term)
-		out["agent_status"] = term.AgentState()
+		out["agent_status"] = m.stateOf(term)
 		out["title"] = term.Title
 		out["state"] = term.State
 		if term.Status != nil {

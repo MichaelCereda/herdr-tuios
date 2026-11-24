@@ -455,7 +455,7 @@ func newGoto(m *Model) overlay {
 				}
 				addr := p.Terminal
 				name := m.paneTitle(p, term)
-				st := term.AgentState()
+				st := m.stateOf(term)
 				if fn != nil && fn.ID == p.ID {
 					cur = len(items)
 				}
