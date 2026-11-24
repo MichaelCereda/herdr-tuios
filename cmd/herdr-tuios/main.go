@@ -14,8 +14,19 @@ import (
 var version = "0.1.0-dev"
 
 func main() {
-	if len(os.Args) > 1 {
-		os.Exit(cli(os.Args[1:]))
+	args := os.Args[1:]
+	// Launch flags: --session NAME (an isolated herdr-core), --remote TARGET
+	// (a core over ssh).
+	for len(args) >= 2 && (args[0] == "--session" || args[0] == "--remote") {
+		if args[0] == "--session" {
+			os.Setenv("HC_SESSION", args[1])
+		} else {
+			os.Setenv("HERDR_TUIOS_REMOTE", args[1])
+		}
+		args = args[2:]
+	}
+	if len(args) > 0 {
+		os.Exit(cli(args))
 	}
 	os.Exit(run())
 }

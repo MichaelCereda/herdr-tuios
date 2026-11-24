@@ -116,6 +116,10 @@ func Binary() string {
 // HC_SESSION) and switches the connection to framed mode.
 func Connect() (*Client, error) {
 	cmd := exec.Command(Binary(), "connect")
+	if target := os.Getenv("HERDR_TUIOS_REMOTE"); target != "" {
+		// A core on another machine: `ssh box hc connect` speaks the same protocol.
+		cmd = exec.Command("ssh", "-T", "-o", "ServerAliveInterval=15", target, "sh", "-lc", "'hc connect || ~/.local/bin/hc connect'")
+	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return nil, err

@@ -54,6 +54,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.flash(msg.label + ": " + msg.err.Error())
 		}
+	case ctlMsg:
+		return m, m.onCtl(msg)
 	case clipMsg:
 		return m, tea.SetClipboard(string(msg))
 	case popupDoneMsg:
@@ -361,6 +363,10 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 	case "split_horizontal":
 		m.split(doc.Column)
 	case "close_pane":
+		if m.popup != nil {
+			m.closePopup()
+			return nil
+		}
 		if n := m.focusedNode(); n != nil && t != nil {
 			m.closeNode(t.ID, n.ID)
 		}

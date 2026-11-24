@@ -22,7 +22,7 @@ func ControlSocket() string {
 }
 
 // Serve starts the control socket; the returned func stops it.
-func (m *Model) Serve() func() { return func() {} }
+func (m *Model) Serve() func() { return m.serve() }
 
 // ExitMessage is shown after the app ends (why it quit).
 func (m *Model) ExitMessage() string {

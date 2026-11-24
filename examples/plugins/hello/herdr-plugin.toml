@@ -1,0 +1,35 @@
+id = "hello"
+name = "Hello"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Example plugin: an action, an event hook, a popup pane and a link handler."
+
+[[actions]]
+id = "greet"
+title = "Say hello"
+contexts = ["global", "pane"]
+command = ["sh", "-c", "$HERDR_BIN_PATH notification show \"Hello from $HERDR_PLUGIN_ID\" --body \"pane $HERDR_PANE_ID\""]
+
+[[actions]]
+id = "split-log"
+title = "Split with a log tail"
+contexts = ["pane"]
+command = ["sh", "-c", "$HERDR_BIN_PATH pane split --direction down --command 'tail -f /var/log/system.log'"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "-c", "echo \"$HERDR_PLUGIN_EVENT_JSON\" >> \"$HERDR_PLUGIN_STATE_DIR/events.log\""]
+
+[[panes]]
+id = "clock"
+title = "Clock"
+placement = "popup"
+width = "40"
+height = "8"
+command = ["sh", "-c", "while :; do clear; date; sleep 1; done"]
+
+[[link_handlers]]
+id = "issues"
+title = "Open issue"
+pattern = "^https://github\\.com/.+/issues/[0-9]+$"
+action = "greet"
