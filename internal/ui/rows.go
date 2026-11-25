@@ -59,16 +59,35 @@ type cell struct {
 // sepFg colours the separators between tokens (set from the theme).
 var sepFg color.Color
 
-// drawRows draws token lines from x,y; returns the lines used.
-func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, bg color.Color) int {
+// shownRows drops the lines with nothing to show (herdr: a space outside
+// git has no branch line).
+func shownRows(rows [][]token, vals map[string]cell) [][]token {
+	var out [][]token
+	for _, line := range rows {
+		for _, tk := range line {
+			if v, ok := vals[tk.name]; ok && v.text != "" {
+				out = append(out, line)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// drawRows draws the shown token lines from x,y; returns how many. lead,
+// when set, prefixes each line (herdr's worktree tree: "   ├─ " …).
+func drawRows(buf uv.Screen, x, y, w int, rows [][]token, vals map[string]cell, bg color.Color, lead func(i, n int) string) int {
 	// Lines under a leading state icon start under the text, not the icon.
 	hang := 0
 	if len(rows) > 0 && len(rows[0]) > 0 && rows[0][0].name == "state_icon" {
 		hang = 2
 	}
+	rows = shownRows(rows, vals)
 	for i, line := range rows {
 		cx := x
-		if i > 0 {
+		if lead != nil {
+			cx += text(buf, cx, y+i, x+w-cx, lead(i, len(rows)), uv.Style{Fg: sepFg, Bg: bg})
+		} else if i > 0 {
 			cx += hang
 		}
 		prev := ""

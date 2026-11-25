@@ -36,6 +36,9 @@ func isAgent(t *hc.Terminal) bool {
 }
 
 func (m *Model) agentName(t *hc.Terminal) string {
+	if r := m.reported[t.Address]; r != nil && r.agent != "" { // what it reported itself as (herdr)
+		return r.agent
+	}
 	p := t.Program()
 	if n, ok := knownAgents[p]; ok {
 		return n
@@ -62,7 +65,8 @@ func (m *Model) agentList() []*hc.Terminal {
 		for _, tb := range s.Tabs {
 			for _, p := range tb.Root.Panes() {
 				i++
-				if t := m.terms[p.Terminal]; t != nil && t.State == "live" && isAgent(t) {
+				// herdr lists a pane as an agent once it reports one (pane.report_agent) too.
+				if t := m.terms[p.Terminal]; t != nil && t.State == "live" && (isAgent(t) || m.reported[p.Terminal] != nil) {
 					out = append(out, entry{t, i})
 				}
 			}
@@ -214,6 +218,7 @@ func (m *Model) worktreeMain(folder string) string {
 type spaceRow struct {
 	s      *doc.Space
 	child  bool // a worktree shown under its repo's space
+	last   bool // the last child of its repo
 	parent bool // has worktree children
 }
 
@@ -253,8 +258,8 @@ func (m *Model) sidebarSpaces() []spaceRow {
 		if m.view.Collapsed[s.ID] {
 			continue
 		}
-		for _, k := range kids[s.ID] {
-			out = append(out, spaceRow{s: k, child: true})
+		for i, k := range kids[s.ID] {
+			out = append(out, spaceRow{s: k, child: true, last: i == len(kids[s.ID])-1})
 		}
 	}
 	return out

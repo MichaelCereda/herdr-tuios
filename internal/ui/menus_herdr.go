@@ -131,8 +131,8 @@ func (m *Model) spaceMenu(x, y int, id string) {
 	}
 	c := m.checkoutOf(s.Folder)
 	hasKids := false
-	for _, r := range m.sidebarSpaces() {
-		if r.child && m.worktreeMain(r.s.Folder) == s.Folder {
+	for _, o := range m.doc.Spaces { // folded children count too
+		if o.ID != s.ID && o.Folder != s.Folder && m.worktreeMain(o.Folder) == s.Folder {
 			hasKids = true
 		}
 	}

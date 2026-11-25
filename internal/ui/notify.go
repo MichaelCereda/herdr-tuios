@@ -91,8 +91,11 @@ func (m *Model) playSound(t *hc.Terminal, state string) {
 	if state == "blocked" {
 		path = m.cfg.UI.Sound.Request
 	}
-	go playFile(path, state)
+	go soundPlayer(path, state)
 }
+
+// soundPlayer plays a sound file; tests swap it.
+var soundPlayer = playFile
 
 func playFile(path, state string) {
 	switch runtime.GOOS {

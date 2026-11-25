@@ -166,8 +166,7 @@ func (m *Model) onDetect(msg detectMsg) tea.Cmd {
 	}
 	d.state = next
 	if next != before {
-		m.publishStatus(msg.addr)
-		return m.notify(t, before, next)
+		return m.statusChanged(t, before, next)
 	}
 	return nil
 }

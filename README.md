@@ -97,21 +97,45 @@ herdr-tuios api call workspace.list
 
 ## Parity with herdr 0.9.5
 
-| herdr | herdr-tuios |
+Every row is backed by an automated check (all in this repo, all on
+isolated herdr-core sessions): **screens** = `tools/parity/ui_compare.sh`
+and `ui_compare_worktrees.sh` against herdr-tui itself; **API/CLI** =
+`compare.py` / `diff_requests.py` against herdr-tui; **e2e** =
+`tools/parity/features.py`; **unit** = `go test ./...`.
+
+| herdr feature | herdr-tuios | evidence |
+|---|---|---|
+| spaces, tabs, splits, zoom, swap, resize, rename, close | yes; layout shared with the desktop app | screens, API/CLI, unit (`TestResizeAndSwap`, `TestSplitTabsClose`) |
+| sidebar (spaces, agents grouped/priority, collapse, row tokens, `$custom` from `report-metadata`) | yes | screens, e2e (`sidebar $token`), worktree screens |
+| tab bar, mode bar, mobile layout (narrow screens) | yes | screens at 60x20, 96x24, 140x40 |
+| help + search, go to + filters, settings, rename / new-tab prompts, confirm | yes | screens |
+| context menus (pane, space, tab) and the global menu | yes | screens |
+| copy mode, search with match highlights and counter | yes | screens |
+| mouse selection copy (OSC 52), edit scrollback in `$VISUAL` | yes | e2e |
+| links: ctrl+click, plugin link handlers | yes | e2e |
+| worktrees: new, open, delete, nested children, collapse/expand | yes | worktree screens (288/288 lines), e2e |
+| agent states from the agent's report (`pane report-agent`) | yes, incl. done until seen | e2e, API |
+| agent states from the screen (no report; tuios harness manifests) | yes | e2e (a process named claude), unit (`TestHarnessIdentifiesAndClassifies`, `TestDetectedTurnBecomesDone`) |
+| notifications: in-app toast, terminal (OSC 777/9), off; blocked/done alerts | yes | e2e, unit (`TestNotificationDelivery`) |
+| sounds: done / request, per-agent mute, droid muted by default | yes | unit (`TestSoundChoice`) |
+| persistence: client restart keeps programs and layout | yes (herdr-core keeps them) | e2e |
+| after a reboot: kept terminals come back as shells, claude/codex/opencode resume | yes | e2e (core stopped and restarted, the agent comes back in its pane) |
+| popups and `[[keys.command]]` | yes | e2e |
+| several machines in one sidebar | yes, through `hc machine` | e2e (a second core added with `hc machine add --via`) |
+| plugins: actions, event hooks, panes, link handlers | yes, herdr's manifest | e2e, unit (`TestExamplePlugin`, `TestEventHookRuns`) |
+| kitty graphics | yes, as Unicode placeholders | e2e (image reaches the outer terminal), unit |
+| CLI / socket API | all of herdr's methods and CLI grammar; herdr's own CLI drives herdr-tuios | API 66/66, CLI 92/92 |
+
+### Beyond herdr-tui: plugins and the desktop app's features
+
+| feature | evidence |
 |---|---|
-| spaces, tabs, BSP splits, zoom, swap, resize, rename | yes (shared with the desktop app) |
-| persistence across detach / restart | herdr-core keeps programs running; after a reboot kept terminals come back as shells and claude / codex / opencode are resumed (`[session] resume_agents_on_restore`) |
-| agent states, done/seen, sidebar agents (grouped/priority) | yes: the program's OSC 7501 report, else its screen read with tuios's harness manifests (overrides in `~/.config/herdr-tuios/agent-detection/`) |
-| notifications: in-app, terminal, system, sounds | yes |
-| help, go to, settings, context and global menus, confirm, mobile layout | yes |
-| copy mode, edit scrollback, mouse selection, links | yes |
-| worktrees (new, open, remove; nested in the sidebar) | yes |
-| popups and `[[keys.command]]` | yes |
-| several machines in one sidebar, `--remote` | yes, through `hc machine` |
-| plugins (actions, events, panes, link handlers) | yes, same manifest; plus panels, palette, keys, dialogs, store |
-| CLI / socket API | all of herdr's methods and CLI grammar; herdr's own `herdr` CLI drives herdr-tuios (`HERDR_SOCKET_PATH`) |
-| sidebar row tokens (`[ui.sidebar.*] rows`, `$custom` from `report-metadata`), scrollbars | yes |
-| kitty graphics (`[terminal] kitty_graphics`) | yes, as Unicode placeholders: images are re-registered in the outer terminal (kitty, Ghostty, WezTerm) and scroll and clip with the text |
+| plugin panels docked beside the panes | e2e (`hello.files`) |
+| plugin palette entries, key bindings, `ui prompt/confirm/pick` dialogs, `store` in herdr-core | e2e |
+| plugin enable / disable / link / install | e2e (link, disable), unit |
+| the desktop app's Changes panel, as a plugin (`examples/plugins/changes`) | e2e (lists the focused folder's git changes) |
+| the desktop app's shared layout document (`herdr-app`) | e2e (`tools/hcdoc`), checked with the desktop app open (below) |
+| the desktop app's themes (`~/.config/herdr-app/themes/*.json`) | e2e |
 
 ### Checked side by side with herdr-tui
 
@@ -123,8 +147,13 @@ herdr-tuios api call workspace.list
   search with match highlights, rename, close, pane/space/tab/global menus,
   new/open worktree dialogs, tab clicks). At 60x20 (herdr's mobile layout),
   96x24 and 140x40 every screen line and every visible cell's colour is
-  identical (`ui_diff.py`, `style_diff.py`), apart from the random branch
-  name herdr suggests in the new-worktree dialog.
+  identical (`ui_diff.py`, `style_diff.py`). The one random element, the
+  branch name herdr suggests in the new-worktree dialog
+  (`worktree/<adjective>-<noun>-<hex>`, herdr's generator, reimplemented
+  and tested), is masked on both sides; the rest of those lines compares.
+- **Worktrees**: `ui_compare_worktrees.sh` runs herdr first and herdr-tuios
+  second on the same repo and paths: create two worktrees from the space
+  menu, the nested sidebar, menus, collapse/expand, open dialog, delete.
 - **API**: `compare.py` sends 66 socket API steps to both; outcome, result
   type and fields match on all 66, with herdr's CLI or herdr-tuios's.
 - **CLI**: `record.py` / `diff_requests.py`: herdr-tuios's CLI sends the same

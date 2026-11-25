@@ -2,3 +2,4 @@
 /dist/
 *.test
 /.dev/
+__pycache__/

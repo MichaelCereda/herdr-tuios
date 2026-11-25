@@ -374,11 +374,28 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 			cwd = m.startDir
 		}
 		prev := m.view.Active
+		if mach := p.s("machine"); mach != "" {
+			known := func() bool {
+				for _, n := range m.machineNames() {
+					if n == mach {
+						return true
+					}
+				}
+				return false
+			}
+			if !known() {
+				m.loadMachines() // added since we started
+				if !known() {
+					return nil, nil, apiErr{"machine_not_found", "no machine named " + mach}
+				}
+				m.fetchDocAsync(mach)
+			}
+		}
 		m.onMachine = p.s("machine")
 		m.newSpaceEnv(p.s("label"), cwd, envOf(p))
 		m.onMachine = ""
 		s := m.doc.Space(m.view.Active)
-		if s == nil {
+		if s == nil || m.view.Active == prev {
 			return nil, nil, apiErr{"internal", "workspace was not created"}
 		}
 		if !p.b("focus", true) && prev != "" {
@@ -994,11 +1011,17 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 		r.agent, r.source = p.s("agent"), p.s("source")
 		if st := p.s("state"); st != "" {
 			before := m.stateOf(m.terms[n.Terminal])
-			r.state, r.message = mapReported(st), p.s("message")
+			next := mapReported(st)
+			// herdr: a finished turn is done until someone looks at it.
+			if next == "idle" && (r.state == "working" || r.state == "done") {
+				if fn := m.focusedNode(); fn == nil || fn.Terminal != n.Terminal {
+					next = "done"
+				}
+			}
+			r.state, r.message = next, p.s("message")
 			if t := m.terms[n.Terminal]; t != nil {
 				if after := m.stateOf(t); after != before {
-					m.publishStatus(n.Terminal)
-					return res("ok"), m.notify(t, before, after), nil
+					return res("ok"), m.statusChanged(t, before, after), nil
 				}
 			}
 		}

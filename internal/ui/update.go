@@ -163,11 +163,18 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 	if t := m.terms[addr]; t != nil {
 		after := m.stateOf(t)
 		if after != before {
-			m.plugins.Event("pane.agent_status_changed", map[string]any{"pane_id": addr, "status": after, "previous": before}, m.pluginEnv(nil))
-			return m.notify(t, before, after)
+			return m.statusChanged(t, before, after)
 		}
 	}
 	return nil
+}
+
+// statusChanged is every agent state change, whatever reported it (the
+// core, pane.report_agent, the screen): plugin hooks, API subscribers, and
+// a notification when it needs the person.
+func (m *Model) statusChanged(t *hc.Terminal, before, after string) tea.Cmd {
+	m.emit("pane.agent_status_changed", map[string]any{"pane_id": t.Address, "status": after, "previous": before})
+	return m.notify(t, before, after)
 }
 
 // notify tells the person when an agent needs them: it blocked, or it

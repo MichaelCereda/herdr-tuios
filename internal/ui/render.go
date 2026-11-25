@@ -307,7 +307,8 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	y := 2
 	lastMachine := ""
 	spaceRowsCfg := parseRows(m.cfg.UI.Sidebar.Spaces.Rows, defaultSpaceRows)
-	for i, row := range m.sidebarSpaces() {
+	spaceList := m.sidebarSpaces()
+	for i, row := range spaceList {
 		s := row.s
 		if y >= split-2 {
 			break
@@ -333,11 +334,6 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			if m.mode == modeNavigate {
 				rowBg = th.SelectionBg
 			}
-			fill(buf, uv.Rect(0, y, sw, len(spaceRowsCfg)), rowBg)
-		}
-		indent := 0
-		if row.child {
-			indent = 2
 		}
 		st := m.spaceState(s)
 		glyph := stateGlyph(st, m.cfg.UI.StatusIndicators)
@@ -345,12 +341,6 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			glyph = "·"
 		}
 		name := spaceName(s)
-		if row.child {
-			name = "↳ " + name
-		}
-		if row.parent && m.view.Collapsed[s.ID] {
-			name += " ▸"
-		}
 		nst := uv.Style{Fg: th.Subtext0} // herdr: text+bold when focused, else subtext0
 		sec := uv.Style{Fg: th.Overlay0}
 		if active {
@@ -369,12 +359,46 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		for k, v := range m.meta[s.ID] {
 			vals["$"+k] = cell{v, uv.Style{Fg: th.Overlay0}}
 		}
-		lines := drawRows(buf, 1+indent, y, sw-2-indent, spaceRowsCfg, vals, rowBg)
+		x0, w0 := 1, sw-2
+		var lead func(i, n int) string
+		if row.child { // herdr: a worktree child shows its branch, no git details, under ├─ / └─
+			if s.Name == "" && branch != "" {
+				vals["workspace"] = cell{strings.TrimPrefix(branch, "worktree/"), nst}
+			}
+			delete(vals, "branch")
+			delete(vals, "git_status")
+			x0, w0 = 0, sw-1
+			lead = func(i, n int) string {
+				switch {
+				case i == 0 && row.last:
+					return "   └─ "
+				case i == 0:
+					return "   ├─ "
+				case row.last:
+					return "        "
+				}
+				return "   │    "
+			}
+		}
+		if active {
+			fill(buf, uv.Rect(0, y, sw, max(len(shownRows(spaceRowsCfg, vals)), 1)), rowBg)
+		}
+		lines := drawRows(buf, x0, y, w0, spaceRowsCfg, vals, rowBg, lead)
+		if row.parent { // herdr's group marker at the row's right edge; folding is the menu's Collapse/Expand
+			toggle := "▾"
+			if m.view.Collapsed[s.ID] {
+				toggle = "▸"
+			}
+			text(buf, sw-1, y, 1, toggle, uv.Style{Fg: th.Accent, Bg: rowBg})
+		}
 		_ = i
 		for l := 0; l < lines; l++ {
 			g.spaceRows = append(g.spaceRows, hit{0, sw, y + l, s.ID})
 		}
-		y += lines + m.cfg.UI.Sidebar.Spaces.RowGap
+		if i+1 >= len(spaceList) || !spaceList[i+1].child { // herdr: no gap inside a worktree group
+			y += m.cfg.UI.Sidebar.Spaces.RowGap
+		}
+		y += lines
 	}
 	// Footer of the spaces block.
 	text(buf, 0, split-1, 4, " new", muted)
@@ -423,7 +447,6 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		rowBg := bg
 		if focused {
 			rowBg = th.ActiveRowBg
-			fill(buf, uv.Rect(0, y, sw, len(rows)), rowBg)
 		}
 		ws, tab, pn := "", "", ""
 		if sp != nil && tb != nil {
@@ -458,7 +481,10 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		for k, v := range m.meta[a.Address] {
 			vals["$"+k] = cell{v, uv.Style{Fg: th.Overlay0}}
 		}
-		lines := drawRows(buf, 1, y, sw-2, rows, vals, rowBg)
+		if focused {
+			fill(buf, uv.Rect(0, y, sw, max(len(shownRows(rows, vals)), 1)), rowBg)
+		}
+		lines := drawRows(buf, 1, y, sw-2, rows, vals, rowBg, nil)
 		for l := 0; l < lines; l++ {
 			g.agentRows = append(g.agentRows, hit{0, sw, y + l, a.Address})
 		}

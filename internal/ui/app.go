@@ -398,6 +398,9 @@ func (m *Model) markSeen(addr string) {
 	if d := m.detected[addr]; d != nil && d.state == "done" {
 		d.state = "idle"
 	}
+	if r := m.reported[addr]; r != nil && r.state == "done" {
+		r.state = "idle"
+	}
 	t := m.terms[addr]
 	if t == nil || t.Turn <= seenTurn(t) {
 		return

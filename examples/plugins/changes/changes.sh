@@ -2,7 +2,7 @@
 # Redraws the focused pane's git status every 2 s. Asks herdr-tuios which
 # pane is focused, so it follows you between spaces.
 while :; do
-  dir=$("$HERDR_BIN_PATH" pane current 2>/dev/null | sed -n 's/.*"cwd": "\(.*\)".*/\1/p')
+  dir=$("$HERDR_BIN_PATH" pane current 2>/dev/null | sed -n 's/.*"cwd": *"\([^"]*\)".*/\1/p')
   [ -n "$dir" ] || dir=$PWD
   out=$(cd "$dir" 2>/dev/null && {
     printf '\033[1m%s\033[0m  %s\n\n' "$(basename "$(git rev-parse --show-toplevel 2>/dev/null || echo "$dir")")" "$(git branch --show-current 2>/dev/null)"

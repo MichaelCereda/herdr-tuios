@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """Compare the colours of two styled screen captures cell by cell."""
 import glob, re, sys
+# herdr's random new-worktree branch suggestion (see ui_diff.py): the cells
+# of the name itself are skipped on both sides; everything else compares.
+GENERATED = re.compile(r"worktree[/-](brave|calm|clear|green|lucky|quiet|rapid|silver)-(river|cloud|field|forest|harbor|meadow|stone|valley)-[0-9a-f]{4}")
+def masked(row):
+    text = "".join(c[0] for c in row)
+    return {i for m in GENERATED.finditer(text) for i in range(m.start(), m.end())}
 SGR = re.compile(r"\x1b\[([0-9;:]*)m")
 def cells(path):
     out = []
@@ -35,7 +41,10 @@ for f in sorted(glob.glob(sys.argv[1] + "/*-herdr.ansi")):
     a, b = cells(f), cells(f.replace("-herdr.", "-tuios."))
     n = s = 0
     for ra, rb in zip(a, b):
-        for ca, cb in zip(ra, rb):
+        skip = masked(ra) | masked(rb)
+        for k, (ca, cb) in enumerate(zip(ra, rb)):
+            if k in skip:
+                continue
             n += 1
             if ca[0] == " " and cb[0] == " ":
                 s += ca[2] == cb[2]  # a blank shows only its background

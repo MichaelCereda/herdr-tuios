@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"herdr-tuios/internal/hc"
@@ -45,6 +46,7 @@ func main() {
 	wait := flag.Duration("wait", 1500*time.Millisecond, "pause before the shot")
 	ansi := flag.Bool("ansi", false, "keep colors")
 	kittyOn := flag.Bool("kitty", false, "act as a kitty-graphics terminal; report images received")
+	clipOn := flag.Bool("clip", false, "report what the program put on the clipboard (OSC 52)")
 	flag.Parse()
 	if flag.NArg() < 1 {
 		fmt.Fprintln(os.Stderr, "usage: hcshot <terminal> [keys...]")
@@ -62,7 +64,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer c.Close()
-	p, err := pane.Attach(c, flag.Arg(0), *w, *h, nil, nil)
+	var clips []string
+	var clipMu sync.Mutex
+	onClip := func(s string) { clipMu.Lock(); clips = append(clips, s); clipMu.Unlock() }
+	p, err := pane.Attach(c, flag.Arg(0), *w, *h, nil, onClip)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -85,6 +90,13 @@ func main() {
 	}
 	for _, l := range p.Text() {
 		fmt.Println(strings.TrimRight(l, " "))
+	}
+	if *clipOn {
+		clipMu.Lock()
+		for _, s := range clips {
+			fmt.Printf("[clip] %q\n", s)
+		}
+		clipMu.Unlock()
 	}
 	if *kittyOn {
 		fmt.Printf("[kitty] graphics commands received: %d, image cells on screen: %d\n", uploads, strings.Count(strings.Join(p.Text(), ""), "\U0010EEEE"))
