@@ -16,8 +16,8 @@ type viewState struct {
 	Focus            map[string]string `json:"focus"` // tab → focused pane node
 	Zoom             map[string]bool   `json:"zoom"`  // tab → zoomed
 	Collapsed        map[string]bool   `json:"collapsed"`
-	Settled          map[string]bool   `json:"settled,omitempty"` // tabs put away on this screen
-	Layout           string            `json:"layout,omitempty"`  // the layout shown (layouts.go)
+	Settled          map[string]bool   `json:"settled,omitempty"`      // tabs put away on this screen
+	Layout           string            `json:"layout,omitempty"`       // the layout shown (layouts.go)
 	LastVersion      string            `json:"last_version,omitempty"` // for what's new
 	SidebarHidden    bool              `json:"sidebar_hidden,omitempty"`
 	TabBar           string            `json:"tab_bar,omitempty"`     // top | bottom | hidden ("" = config)

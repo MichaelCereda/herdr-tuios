@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"time"
@@ -217,7 +218,7 @@ func (m *Model) selfUpdate() {
 			return
 		}
 		m.restartRequested = true
-		m.post(restartMsg{})
+		go m.post(restartMsg{}) // onClose runs in the UI loop: posting there would block it
 	}
 }
 
@@ -277,7 +278,26 @@ var windowSeqs = map[string]string{
 	"zoom_reset": "\x1b]50;#\x07" + "\x1bP@kitty-cmd{\"cmd\":\"set-font-size\",\"version\":[0,14,2],\"payload\":{\"size\":0}}\x1b\\",
 }
 
+// otherApps hides or shows the other apps' windows (macOS, as the
+// desktop's app.hide_others / app.show_all menu items).
+func otherApps(show bool) tea.Cmd {
+	if runtime.GOOS != "darwin" {
+		return nil
+	}
+	script := `tell application "System Events" to set visible of every process whose frontmost is false to false`
+	if show {
+		script = `tell application "System Events" to set visible of every process to true`
+	}
+	return func() tea.Msg { _ = exec.Command("osascript", "-e", script).Run(); return nil }
+}
+
 func (m *Model) windowAction(name string) tea.Cmd {
+	switch name {
+	case "hide_others":
+		return otherApps(false)
+	case "show_all":
+		return otherApps(true)
+	}
 	if name == "window_maximize" { // toggle
 		m.maximized = !m.maximized
 		if !m.maximized {

@@ -53,22 +53,23 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 | `agent.focus` / `.next` / `.prev` | yes | click, `next_agent`, `previous_agent`, `agent focus` | API |
 | `agent.select` (index) | yes | `focus_agent N`, `api call agent.select` | API |
 | `layout.switch` / `clone` / `set` / `toggle` / `show` / `hide` / `resize` / `reset` | yes | layouts: shipped `herdr`, `terminals`, `focus`; yours in `~/.config/herdr-tuios/layouts/*.toml` (sidebar shown/collapsed/hidden + width, tab bar top/bottom/hidden, plugin panels + sizes); `layout_switch`, `api call layout.*` | e2e, unit (`TestLayouts`) |
-| `layout.select` (a stack's child) | n/a | the TUI has no stacks in its chrome |  |
-| `mod.open` / `mod.clone` | ≈ | plugins: `plugin pane open`, `plugin link` / copy the folder | e2e |
+| `layout.select` (a stack's child) | yes | panels docked on one side are a stack: `api call layout.select '{"stack":"right","child":"…"}'` shows one | e2e |
+| `mod.open` / `mod.clone` | yes (plugins) | plugins are the TUI's mods, in any language, JavaScript included (`examples/plugins/agents-js`): `plugin pane open`, `plugin panel toggle`; clone = copy the folder and `plugin link` it | e2e |
 | `overlay.close` | yes | esc / prefix+x on popups | screens |
 | `app.help` | yes | `help` (herdr's keys dialog) | screens |
 | `app.palette` | yes | `command_palette` (every action, plugin entries) | e2e |
 | `app.settings` (look, alerts, updates) | yes | `settings`: theme, indicators, sound, toasts, integrations (herdr's) | screens |
 | `app.theme` | yes | settings → theme, `[theme]`, the desktop's `themes/*.json` | e2e |
 | `app.update_core` | yes | `update_core`: the hc this app runs on, `hc update`, in a popup | e2e (with a stand-in `hc update`; the real one would replace your hc) |
-| `app.check_updates` / `app.update` | n/a | herdr-tuios is built from source, and the desktop app's own rule is that builds from source don't update themselves; agent integration updates show in settings (herdr's) | screens |
-| `app.welcome` | yes | herdr's first-run welcome (`onboarding`), continue → settings → integrations | screens (`ui_compare_onboarding.sh`, 120/120) |
-| `app.whats_new` | n/a | no releases of herdr-tuios yet: `git log` is its changelog |  |
-| `app.feedback` | n/a | — |  |
+| `app.check_updates` / `app.update` | yes | `check_updates`, `update` (and herdr's "update ready" in the global menu): install with `tools/install.sh`, which records the source checkout; update pulls, rebuilds and restarts the UI, terminals keep running | e2e (a checkout, a newer commit, update, restart on it) |
+| `app.welcome` | yes | herdr's first-run welcome (`onboarding`), and `api call app.welcome` | screens (`ui_compare_onboarding.sh`, 120/120), e2e |
+| `app.whats_new` | yes | `whats_new`; opens by itself once after the version changes (embedded changelog) | e2e, unit |
+| `app.feedback` (message, from) | yes | `feedback` (a draft in `$VISUAL`), `api call app.feedback`: kept in `~/.config/herdr-tuios/feedback/` for the person to review and send | e2e, unit |
 | `app.reset` | ≈ | `reload_config`; delete `~/.config/herdr-tuios/config.toml` |  |
-| `app.zoom_in` / `zoom_out` / `zoom_reset` | n/a | the terminal's own font size |  |
-| `app.quit` / `app.hide*` / `app.show_all` | ≈ | `detach` (prefix+q): the UI leaves, terminals keep running |  |
-| `window.close` / `minimize` / `maximize` | n/a | the host terminal's window |  |
+| `app.zoom_in` / `zoom_out` / `zoom_reset` | yes, where the terminal takes it | `zoom_in` / `zoom_out` / `zoom_reset`: xterm font steps (OSC 50) and kitty `set-font-size` | unit (the sequences) |
+| `app.quit` / `app.hide` | yes | `quit` (terminals keep running), `app.hide` = minimize | unit |
+| `app.hide_others` / `app.show_all` | yes (macOS) | `hide_others`, `show_all` (System Events, as the desktop's menu items) | — (not run in tests: it would hide your other apps) |
+| `window.close` / `minimize` / `maximize` | yes, where the terminal takes it | `quit`, `window_minimize`, `window_maximize` (toggle): XTWINOPS | unit (the sequences) |
 
 ## Shipped mods
 
@@ -89,7 +90,7 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 | files | `examples/plugins/files` (plugin panel) | e2e |
 | workspace-chrome / workspace-status | tab bar status and sidebar git line (herdr's) | screens |
 | terminals-bar / terminals-pane ("Terminals" layout) | the `terminals` layout (no sidebar, tabs on top) | e2e |
-| win98 (layout and theme) | n/a (a themed GPU layout) |  |
+| win98 (layout and theme) | the desktop's shipped themes `win98` and `atom-one-dark` are bundled (settings → theme, `[theme] name`); the win98 window chrome itself is GPU-drawn | e2e (themes listed) |
 
 ## Shared state
 
@@ -105,11 +106,11 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 
 | desktop | herdr-tuios |
 |---|---|
-| Look: fonts, line height, cell width, scroll speed | n/a except scroll speed (`[ui] mouse_scroll_lines`); colours: themes |
+| Look: font size, colours, scroll speed | `zoom_in` / `zoom_out` / `zoom_reset` (where the terminal takes them), themes, `[ui] mouse_scroll_lines`; the font face, line height and cell width are the host terminal's own settings |
 | Alerts: sounds, notifications | settings → sound, toasts (in-app, terminal, system) |
 | Updates | settings → integrations; `update_core` |
 | Machines | `machines`, `add_machine` |
-| Privacy (telemetry) | n/a: herdr-tuios sends no telemetry |
+| Privacy (telemetry) | nothing to turn off: herdr-tuios sends no telemetry |
 
 ## Desktop CLI (`herdr-app ls / status / commands / --skill`)
 

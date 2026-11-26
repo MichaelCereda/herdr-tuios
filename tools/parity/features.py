@@ -376,7 +376,7 @@ def run_checks():
     shot("<enter>", "<sleep500ms>")
 
     themes = sh([BIN, "--themes"], env=ENV).stdout
-    check("desktop app themes are offered", "featcheck" in themes, themes[-300:])
+    check("desktop app themes are offered (yours and its shipped win98 / atom-one-dark)", all(t in themes for t in ("featcheck", "win98", "atom-one-dark")), themes[-300:])
     ws = j("workspace", "create", "--label", "second")
     check("workspaces, tabs, panes over herdr's API", ws and len(j("workspace", "list")["workspaces"]) >= 2)
 

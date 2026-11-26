@@ -43,6 +43,8 @@ var desktopActionTitles = map[string]string{
 	"zoom_out":        "Smaller text",
 	"zoom_reset":      "Normal text size",
 	"quit":            "Quit (terminals keep running)",
+	"hide_others":     "Hide other apps (macOS)",
+	"show_all":        "Show all apps (macOS)",
 }
 
 func init() {
@@ -101,7 +103,7 @@ func (m *Model) desktopAction(name string) (tea.Cmd, bool) {
 		m.selfUpdate()
 	case "feedback":
 		m.feedback()
-	case "window_minimize", "window_maximize", "zoom_in", "zoom_out", "zoom_reset":
+	case "window_minimize", "window_maximize", "zoom_in", "zoom_out", "zoom_reset", "hide_others", "show_all":
 		return m.windowAction(name), true
 	case "quit":
 		m.detachOnly = true

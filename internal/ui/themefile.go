@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"embed"
 	"encoding/json"
 	"image/color"
 	"os"
@@ -27,6 +28,13 @@ func themeDirs() []string {
 func userThemeNames() []string {
 	var out []string
 	seen := map[string]bool{}
+	if entries, err := desktopThemeFiles.ReadDir("desktopthemes"); err == nil {
+		for _, e := range entries {
+			n := strings.TrimSuffix(e.Name(), ".json")
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
 	for _, d := range themeDirs() {
 		entries, _ := os.ReadDir(d)
 		for _, e := range entries {
@@ -65,6 +73,25 @@ func loadUserTheme(name string) (Theme, bool) {
 			return base, true
 		}
 		if b, err := os.ReadFile(filepath.Join(d, name+".json")); err == nil {
+			if t, ok := desktopTheme(name, b); ok {
+				return t, true
+			}
+		}
+	}
+	// The desktop app's shipped themes (Apache-2.0, see NOTICE).
+	if b, err := desktopThemeFiles.ReadFile("desktopthemes/" + name + ".json"); err == nil {
+		return desktopTheme(name, b)
+	}
+	return Theme{}, false
+}
+
+//go:embed desktopthemes/*.json
+var desktopThemeFiles embed.FS
+
+// desktopTheme reads the desktop app's theme format.
+func desktopTheme(name string, b []byte) (Theme, bool) {
+	{
+		{
 			var dt struct {
 				Background string            `json:"background"`
 				Foreground string            `json:"foreground"`
@@ -73,7 +100,7 @@ func loadUserTheme(name string) (Theme, bool) {
 				Colors     map[string]string `json:"colors"`
 			}
 			if json.Unmarshal(b, &dt) != nil {
-				continue
+				return Theme{}, false
 			}
 			t := themes["catppuccin"]
 			t.Name = name
@@ -110,7 +137,6 @@ func loadUserTheme(name string) (Theme, bool) {
 			return t, true
 		}
 	}
-	return Theme{}, false
 }
 
 // applyTokens lays herdr's [theme.custom] tokens over a theme.

@@ -406,10 +406,10 @@ func (m *Model) extension(method string, p params) (map[string]any, tea.Cmd, err
 		m.overlay = &onboardingOverlay{}
 		return res("ok"), nil, nil
 	case "app.whats_new", "app.check_updates", "app.update", "app.zoom_in", "app.zoom_out", "app.zoom_reset",
-		"app.quit", "app.hide", "window.close", "window.minimize", "window.maximize":
+		"app.quit", "app.hide", "app.hide_others", "app.show_all", "window.close", "window.minimize", "window.maximize":
 		action := map[string]string{"app.whats_new": "whats_new", "app.check_updates": "check_updates", "app.update": "update",
 			"app.zoom_in": "zoom_in", "app.zoom_out": "zoom_out", "app.zoom_reset": "zoom_reset", "app.quit": "quit",
-			"app.hide": "window_minimize", "window.close": "quit", "window.minimize": "window_minimize", "window.maximize": "window_maximize"}[method]
+			"app.hide": "window_minimize", "app.hide_others": "hide_others", "app.show_all": "show_all", "window.close": "quit", "window.minimize": "window_minimize", "window.maximize": "window_maximize"}[method]
 		return res("ok", "action", action), m.action(action, 0), nil
 	case "layout.select": // show one child of a stack: panels docked on one side
 		place, child := p.s("stack"), p.s("child")
