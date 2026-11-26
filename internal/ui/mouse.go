@@ -48,6 +48,12 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		if l, ok := m.overlay.(*list); ok && isClick {
 			return l.click(m, x, y, mo.Button)
 		}
+		if ob, ok := m.overlay.(*onboardingOverlay); ok {
+			if isClick && mo.Button == tea.MouseLeft {
+				return ob.click(m, x, y)
+			}
+			return nil // herdr: the welcome is modal
+		}
 		if mo2, ok := m.overlay.(*menuOverlay); ok && isClick {
 			return mo2.click(m, x, y)
 		}

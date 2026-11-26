@@ -194,6 +194,9 @@ func (m *Model) Start() error {
 	}
 	m.adopt()
 	m.pickStartSpace()
+	if m.showOnboarding() {
+		m.overlay = &onboardingOverlay{}
+	}
 	for _, t := range m.terms {
 		m.maybeResume(t)
 	}

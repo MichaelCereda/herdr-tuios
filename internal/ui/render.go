@@ -63,7 +63,7 @@ func (m *Model) sync() {
 		return
 	}
 	g.mobile = w <= m.cfg.UI.MobileWidthThreshold
-	if !g.mobile {
+	if !g.mobile && !m.view.SidebarHidden {
 		if m.view.SidebarCollapsed {
 			if m.cfg.UI.SidebarCollapsedMode != "hidden" {
 				g.sidebarW, g.compact = 4, true
@@ -82,13 +82,16 @@ func (m *Model) sync() {
 	if s := m.space(); s != nil && m.cfg.UI.HideTabBarSingle && len(s.Tabs) <= 1 {
 		showTabs = false
 	}
+	if m.view.TabBar == "hidden" {
+		showTabs = false
+	}
 	area := doc.Rect{X: g.sidebarW, Y: 0, W: w - g.sidebarW, H: h}
 	g.tabBarY = -1
 	if g.mobile { // herdr's two-row mobile header replaces the tab bar
 		area.Y += 2
 		area.H -= 2
 	} else if showTabs {
-		if m.cfg.UI.TabBarPosition == "bottom" {
+		if m.cfg.UI.TabBarPosition == "bottom" && m.view.TabBar != "top" || m.view.TabBar == "bottom" {
 			g.tabBarY = h - 1
 			area.H--
 		} else {

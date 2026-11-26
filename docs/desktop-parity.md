@@ -52,16 +52,18 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 | `terminal.search` | yes | copy mode `/` `?` with match counter and highlights | screens |
 | `agent.focus` / `.next` / `.prev` | yes | click, `next_agent`, `previous_agent`, `agent focus` | API |
 | `agent.select` (index) | yes | `focus_agent N`, `api call agent.select` | API |
-| `layout.*` (switch, clone, set, toggle, show, hide, resize, select, reset) | ≈ | the TUI's arrangement is its config: sidebar (`toggle_sidebar`, width drag), tab bar, plugin panels (`plugin panel toggle`, `[[panels]]` place/size) | e2e (panels) |
+| `layout.switch` / `clone` / `set` / `toggle` / `show` / `hide` / `resize` / `reset` | yes | layouts: shipped `herdr`, `terminals`, `focus`; yours in `~/.config/herdr-tuios/layouts/*.toml` (sidebar shown/collapsed/hidden + width, tab bar top/bottom/hidden, plugin panels + sizes); `layout_switch`, `api call layout.*` | e2e, unit (`TestLayouts`) |
+| `layout.select` (a stack's child) | n/a | the TUI has no stacks in its chrome |  |
 | `mod.open` / `mod.clone` | ≈ | plugins: `plugin pane open`, `plugin link` / copy the folder | e2e |
 | `overlay.close` | yes | esc / prefix+x on popups | screens |
 | `app.help` | yes | `help` (herdr's keys dialog) | screens |
 | `app.palette` | yes | `command_palette` (every action, plugin entries) | e2e |
 | `app.settings` (look, alerts, updates) | yes | `settings`: theme, indicators, sound, toasts, integrations (herdr's) | screens |
 | `app.theme` | yes | settings → theme, `[theme]`, the desktop's `themes/*.json` | e2e |
-| `app.update_core` | yes | `update_core` (runs `hc update` in a popup) | — (not run in tests: it replaces your hc) |
-| `app.check_updates` / `app.update` | ≈ | herdr-tuios is built from source; herdr's integration updates show in settings | screens |
-| `app.welcome` / `app.whats_new` | n/a | no release channel for herdr-tuios yet |  |
+| `app.update_core` | yes | `update_core`: the hc this app runs on, `hc update`, in a popup | e2e (with a stand-in `hc update`; the real one would replace your hc) |
+| `app.check_updates` / `app.update` | n/a | herdr-tuios is built from source, and the desktop app's own rule is that builds from source don't update themselves; agent integration updates show in settings (herdr's) | screens |
+| `app.welcome` | yes | herdr's first-run welcome (`onboarding`), continue → settings → integrations | screens (`ui_compare_onboarding.sh`, 120/120) |
+| `app.whats_new` | n/a | no releases of herdr-tuios yet: `git log` is its changelog |  |
 | `app.feedback` | n/a | — |  |
 | `app.reset` | ≈ | `reload_config`; delete `~/.config/herdr-tuios/config.toml` |  |
 | `app.zoom_in` / `zoom_out` / `zoom_reset` | n/a | the terminal's own font size |  |
@@ -84,9 +86,9 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 | worktree | new / open / delete worktree dialogs | worktree screens |
 | machine-add | `machines` (list, remove), `add_machine` (ssh target) | e2e |
 | changes | `examples/plugins/changes` (plugin panel) | e2e |
-| files | `examples/plugins/files` (plugin panel) | — |
+| files | `examples/plugins/files` (plugin panel) | e2e |
 | workspace-chrome / workspace-status | tab bar status and sidebar git line (herdr's) | screens |
-| terminals-bar / terminals-pane ("Terminals" layout) | ≈ hide the sidebar (`toggle_sidebar`) |  |
+| terminals-bar / terminals-pane ("Terminals" layout) | the `terminals` layout (no sidebar, tabs on top) | e2e |
 | win98 (layout and theme) | n/a (a themed GPU layout) |  |
 
 ## Shared state

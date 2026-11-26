@@ -32,6 +32,7 @@ var desktopActionTitles = map[string]string{
 	"add_machine":   "Add a machine (ssh)",
 	"update_core":   "Update herdr-core",
 	"new_menu":      "New… (terminal, agent, space, worktree)",
+	"layout_switch": "Next layout (herdr, terminals, focus, yours)",
 }
 
 func init() {
@@ -82,11 +83,22 @@ func (m *Model) desktopAction(name string) (tea.Cmd, bool) {
 		m.overlay = newMachines(m)
 	case "new_menu":
 		m.overlay = newMenu(m)
+	case "layout_switch":
+		if err := m.switchLayout(""); err != nil {
+			m.flash(err.Error())
+		} else {
+			m.flash("layout: " + m.view.Layout)
+		}
 	case "add_machine":
 		m.overlay = newAddMachine(m)
 	case "update_core":
 		if s, tb := m.space(), m.tab(); s != nil && tb != nil {
-			addr, err := m.runTerminal(s, tb, []string{"sh", "-c", "hc update; echo; echo 'press enter to close'; read _"}, m.newCwd(s),
+			hcBin, err := exec.LookPath("hc") // the hc this app runs on
+			if err != nil {
+				m.flash("hc not found")
+				return nil, true
+			}
+			addr, err := m.runTerminal(s, tb, []string{"sh", "-c", shellJoin([]string{hcBin}) + " update; echo; echo 'press enter to close'; read _"}, m.newCwd(s),
 				map[string]string{"herdr.space": "", "herdr.tab": ""})
 			if err != nil {
 				m.flash(err.Error())

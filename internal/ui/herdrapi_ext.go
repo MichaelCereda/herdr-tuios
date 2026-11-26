@@ -396,6 +396,58 @@ func (m *Model) extension(method string, p params) (map[string]any, tea.Cmd, err
 		m.sendTask(addr, p.s("task"))
 		s, t, _ := m.doc.FindTerminal(addr)
 		return res("tab_created", "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
+	case "layout.list":
+		return res("layout_list", "layouts", layoutNames(), "current", orDefault(m.view.Layout, "herdr"), "shown", m.currentLayout()), nil, nil
+	case "layout.switch":
+		if err := m.switchLayout(p.s("name")); err != nil {
+			return nil, nil, apiErr{"not_found", err.Error()}
+		}
+		return res("ok", "layout", m.view.Layout), nil, nil
+	case "layout.clone": // copy a layout (or what's shown) to a personal one and show it
+		name := p.s("name")
+		l := m.currentLayout()
+		if name != "" {
+			var err error
+			if l, err = loadLayout(name); err != nil {
+				return nil, nil, apiErr{"not_found", err.Error()}
+			}
+		} else {
+			name = orDefault(m.view.Layout, "herdr")
+		}
+		as := orDefault(p.s("as"), name+"-copy")
+		if err := saveLayout(as, l); err != nil {
+			return nil, nil, apiErr{"invalid_params", err.Error()}
+		}
+		m.applyLayout(as, l)
+		return res("ok", "layout", as), nil, nil
+	case "layout.set": // replace a personal layout, from JSON
+		b, _ := json.Marshal(p["layout"])
+		var l layoutSpec
+		if err := json.Unmarshal(b, &l); err != nil {
+			return nil, nil, apiErr{"invalid_params", err.Error()}
+		}
+		name := orDefault(p.s("name"), m.view.Layout)
+		if err := saveLayout(name, l); err != nil {
+			return nil, nil, apiErr{"invalid_params", err.Error()}
+		}
+		m.applyLayout(name, l)
+		return res("ok", "layout", name), nil, nil
+	case "layout.toggle", "layout.show", "layout.hide":
+		if err := m.layoutPart(strings.TrimPrefix(method, "layout."), p.s("id")); err != nil {
+			return nil, nil, apiErr{"not_found", err.Error()}
+		}
+		return res("ok", "shown", m.currentLayout()), nil, nil
+	case "layout.resize":
+		w, _ := p["weight"].(float64)
+		if err := m.layoutResize(p.s("id"), p.n("px", 0), w); err != nil {
+			return nil, nil, apiErr{"invalid_params", err.Error()}
+		}
+		return res("ok", "shown", m.currentLayout()), nil, nil
+	case "layout.reset": // back to the layout as saved, without this screen's changes
+		if err := m.switchLayout(orDefault(p.s("name"), orDefault(m.view.Layout, "herdr"))); err != nil {
+			return nil, nil, apiErr{"not_found", err.Error()}
+		}
+		return res("ok", "layout", m.view.Layout), nil, nil
 	case "agent.select":
 		ag := m.agentList()
 		i := p.n("index", 0)

@@ -21,6 +21,9 @@ type panelState struct {
 }
 
 func (m *Model) panelDef(q string) (plugin.Panel, bool) {
+	if m.plugins == nil {
+		return plugin.Panel{}, false
+	}
 	for _, p := range m.plugins.Panels() {
 		if p.Qualified == q {
 			return p, true
@@ -124,25 +127,26 @@ func (m *Model) restorePanels() {
 func (m *Model) carvePanels(area doc.Rect) doc.Rect {
 	for _, q := range m.panelOrder() {
 		ps := m.panels[q]
+		sz := m.panelSize(ps, q)
 		switch ps.def.Place {
 		case "left":
-			w := size(ps.def.Size, area.W)
-			if ps.def.Size == "" {
+			w := size(sz, area.W)
+			if sz == "" {
 				w = area.W / 4
 			}
 			ps.outer = doc.Rect{X: area.X, Y: area.Y, W: w, H: area.H}
 			area.X += w
 			area.W -= w
 		case "bottom":
-			h := size(ps.def.Size, area.H)
-			if ps.def.Size == "" {
+			h := size(sz, area.H)
+			if sz == "" {
 				h = area.H / 3
 			}
 			ps.outer = doc.Rect{X: area.X, Y: area.Y + area.H - h, W: area.W, H: h}
 			area.H -= h
 		default:
-			w := size(ps.def.Size, area.W)
-			if ps.def.Size == "" {
+			w := size(sz, area.W)
+			if sz == "" {
 				w = area.W / 4
 			}
 			ps.outer = doc.Rect{X: area.X + area.W - w, Y: area.Y, W: w, H: area.H}

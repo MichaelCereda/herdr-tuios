@@ -143,6 +143,8 @@ Every desktop command, mod and setting, mapped one by one:
 | settled tabs, select all, New menu (start an installed agent), `space.new` / `tab.new` with argv + task | e2e |
 | machines dialog, add over ssh, spaces on a remote machine in its home | e2e (real ssh) |
 | drag to reorder spaces and tabs | screens (against herdr) |
+| layouts: `herdr`, `terminals`, `focus` and your own (`~/.config/herdr-tuios/layouts/*.toml`): sidebar, tab bar, plugin panels; `layout.*` commands | e2e, unit |
+| the desktop's Files panel (`examples/plugins/files`), core update (`update_core`) | e2e |
 
 ### Checked side by side with herdr-tui
 
@@ -158,6 +160,8 @@ Every desktop command, mod and setting, mapped one by one:
   branch name herdr suggests in the new-worktree dialog
   (`worktree/<adjective>-<noun>-<hex>`, herdr's generator, reimplemented
   and tested), is masked on both sides; the rest of those lines compares.
+- **Welcome**: `ui_compare_onboarding.sh`: the first-run welcome, continue
+  to settings, and no welcome after a restart (120/120 lines, every cell).
 - **Worktrees**: `ui_compare_worktrees.sh` runs herdr first and herdr-tuios
   second on the same repo and paths: create two worktrees from the space
   menu, the nested sidebar, menus, collapse/expand, open dialog, delete.

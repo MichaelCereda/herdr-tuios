@@ -66,6 +66,14 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ("" if ok or not detail else "\n     " + str(detail)[:4000]))
 
 
+def api(method, **params):
+    out = cli("api", "call", method, json.dumps(params))
+    try:
+        return json.loads(out)
+    except Exception:
+        return {"raw": out}
+
+
 def focus(pid):
     cli("api", "call", "pane.focus", json.dumps({"pane_id": pid}))
 
@@ -108,13 +116,18 @@ def setup():
     for d in ("home", "xdg/herdr-app/themes", "state", "repo", "bin"):
         os.makedirs(os.path.join(H, d))
     with open(os.path.join(H, "home", "config.toml"), "w") as f:
-        f.write('[ui.toast]\ndelivery = "herdr"\n[ui.sound]\nenabled = false\n'
+        f.write('onboarding = false\n[ui.toast]\ndelivery = "herdr"\n[ui.sound]\nenabled = false\n'
                 '[worktrees]\ndirectory = "%s"\n'
                 '[ui.sidebar.agents]\nrows = [["state_icon", "agent", "$build"]]\n'
                 '[[keys.command]]\nkey = "prefix+u"\ntype = "popup"\ncommand = "echo popup-ok; sleep 2"\n' % os.path.join(H, "wt"))
     with open(os.path.join(H, "bin", "editor"), "w") as f:  # $VISUAL for edit scrollback: keeps a copy
         f.write('#!/bin/sh\ncp "$1" "%s"\nsleep 1\n' % os.path.join(H, "edited.txt"))
     os.chmod(os.path.join(H, "bin", "editor"), 0o755)
+    # A stand-in hc: `hc update` is answered here, everything else is the real hc.
+    real_hc = shutil.which("hc")
+    with open(os.path.join(H, "bin", "hc"), "w") as f:
+        f.write('#!/bin/sh\nif [ "$1" = update ]; then echo "fake-update-ok"; exit 0; fi\nexec "%s" "$@"\n' % real_hc)
+    os.chmod(os.path.join(H, "bin", "hc"), 0o755)
     repo = os.path.join(H, "repo")
     sh(["git", "init", "-q", "-b", "main", repo], check=True)
     with open(os.path.join(repo, "README.md"), "w") as f:
@@ -290,19 +303,51 @@ def run_checks():
     cli("plugin", "panel", "toggle", "changes.panel")
     scr = until(lambda: (lambda s: s if "new-file.txt" in s and "README.md" in s else None)(shot()), 12)
     check("desktop Changes panel (as a plugin) lists git changes", scr, scr)
+    # The desktop's Files mod, as a plugin panel.
+    cli("plugin", "link", os.path.join(ROOT, "examples/plugins/files"))
+    cli("plugin", "panel", "toggle", "files.tree")
+    scr = until(lambda: (lambda t: t if "Files" in t and "new-file.txt" in t else None)(shot()), 12)
+    check("desktop Files panel (as a plugin) lists the focused folder", scr, shot())
+    cli("plugin", "panel", "toggle", "files.tree")
+
+    # Layouts (desktop layout.*): the sidebar, the tab bar and plugin panels.
+    def layout(method, **kw):
+        return api(method, **kw)
+    layout("layout.switch", name="terminals")
+    scr = shot()
+    check("layout terminals: no sidebar, tab bar kept", " spaces" not in scr.split("\n")[0] and "+" in scr.split("\n")[0], scr.split("\n")[0])
+    layout("layout.switch", name="focus")
+    scr = shot()
+    check("layout focus: panes only", " spaces" not in scr and "agents" not in scr and "┌" in scr.split("\n")[0], scr.split("\n")[:2])
+    layout("layout.switch", name="herdr")
+    check("layout herdr: back to the sidebar", " spaces" in shot().split("\n")[0])
+    layout("layout.clone", name="herdr", **{"as": "mine"})
+    check("layout.clone writes a personal layout", os.path.exists(os.path.join(ENV["HERDR_TUIOS_HOME"], "layouts", "mine.toml")))
+    layout("layout.show", id="changes.panel")
+    layout("layout.resize", id="changes.panel", px=50)
+    scr = shot()
+    rowc = next((l for l in scr.split("\n") if "Changes" in l), "")
+    check("layout.show / resize a plugin panel", "Changes" in scr and len(rowc) - rowc.index("┌─ Changes") == 50, rowc)
+    layout("layout.set", name="mine", layout={"sidebar": "hidden", "tab_bar": "bottom", "panels": [{"id": "changes.panel", "size": "40"}]})
+    scr = shot()
+    lines = scr.rstrip("\n").split("\n")
+    check("layout.set: hidden sidebar, tab bar at the bottom, the panel", " spaces" not in scr and "+" in lines[-1] and "Changes" in scr, lines[0] + " / " + lines[-1])
+    cli("action", "invoke", "layout_switch")  # mine -> herdr (next, wrapping)
+    check("layout_switch steps to the next layout", " spaces" in shot().split("\n")[0] and "Changes" not in shot())
+    layout("layout.switch", name="herdr")
+
+    # The core update flow (app.update_core), with the stand-in hc.
+    cli("action", "invoke", "update_core")
+    scr = until(lambda: (lambda t: t if "fake-update-ok" in t else None)(shot()), 10)
+    check("update_core runs hc update in a popup", scr and "update herdr-core" in scr, shot())
+    shot("<enter>", "<sleep500ms>")
+
     themes = sh([BIN, "--themes"], env=ENV).stdout
     check("desktop app themes are offered", "featcheck" in themes, themes[-300:])
     ws = j("workspace", "create", "--label", "second")
     check("workspaces, tabs, panes over herdr's API", ws and len(j("workspace", "list")["workspaces"]) >= 2)
 
     # --- the desktop app's agent features (herdr-app docs/commands.md, docs/labels.md) ---
-    def api(method, **params):
-        out = cli("api", "call", method, json.dumps(params))
-        try:
-            return json.loads(out)
-        except Exception:
-            return {"raw": out}
-
     def labels(addr):
         out = sh(["hc", "get", addr, "--json"], env=ENV).stdout
         try:

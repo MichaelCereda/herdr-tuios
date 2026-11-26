@@ -293,7 +293,7 @@ func (o *settingsOverlay) draw(m *Model, buf uv.Screen) {
 			buf.SetCell(bx+k, i.Y+i.H-1, &uv.Cell{Content: " ", Width: 1, Style: st})
 		}
 		lw := ansi.StringWidth(l)
-		text(buf, bx+(ws[n]-lw)/2, i.Y+i.H-1, lw, l, st)
+		text(buf, bx+max(ws[n]-lw, 0)/2, i.Y+i.H-1, min(lw, ws[n]), l, st) // clipped to the button, as herdr
 		bx += ws[n] + 2
 	}
 }

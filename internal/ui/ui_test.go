@@ -18,6 +18,7 @@ func newTestModel(t *testing.T) *Model {
 	cfg := config.Defaults()
 	f := false
 	cfg.UI.PromptNewTabName = &f
+	cfg.Onboarding = &f
 	m, err := New(cfg)
 	if err != nil {
 		t.Skipf("no herdr-core: %v", err)
