@@ -695,7 +695,14 @@ func (m *Model) drawPanes(buf uv.Screen) *tea.Cursor {
 		}
 		cx, cy, ok := p.Draw(buf, uv.Rect(inner.X, inner.Y, inner.W, inner.H))
 		if g.gutters[id] {
-			scrollbar(buf, inner.X+inner.W, inner.Y, inner.H, p.ScrollbackLen(), p.ScrollOffset(), uv.Style{Fg: th.Overlay0}, uv.Style{Fg: th.Overlay1})
+			// herdr: the focused pane's thumb is ▐ in overlay1; others ▕ on a dimmer track.
+			track, thumb, glyph := uv.Style{Fg: th.Overlay0}, uv.Style{Fg: th.Overlay1}, "▐"
+			if !isFocus {
+				track, thumb, glyph = uv.Style{Fg: th.SurfaceDim}, uv.Style{Fg: th.Overlay0}, "▕"
+			}
+			if h := p.ScrollbackLen(); h > 0 && inner.H > 0 {
+				herdrScrollbar(buf, inner.X+inner.W, inner.Y, inner.H, h, p.ScrollOffset(), "▕", glyph, track, thumb)
+			}
 		}
 		if m.sel != nil && m.sel.node == id {
 			m.drawSelection(buf, inner)
@@ -740,14 +747,6 @@ func herdrScrollbar(buf uv.Screen, x, y, h, maxOffset, offset int, track, thumb 
 	for i := top; i < top+length; i++ {
 		buf.SetCell(x, y+i, &uv.Cell{Content: thumb, Width: 1, Style: thumbSt})
 	}
-}
-
-// scrollbar is the pane scrollbar on its frame.
-func scrollbar(buf uv.Screen, x, y, h, history, offset int, track, thumb uv.Style) {
-	if history == 0 || h < 1 {
-		return
-	}
-	herdrScrollbar(buf, x, y, h, history, offset, "▕", "▐", track, thumb)
 }
 
 func box(buf uv.Screen, r doc.Rect, st uv.Style) {

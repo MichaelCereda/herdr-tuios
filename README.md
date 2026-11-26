@@ -148,11 +148,11 @@ Every desktop command, mod and setting, mapped one by one:
 
 `tools/parity/` runs both programs on fresh, isolated state and compares:
 
-- **Screens**: `ui_compare.sh` types the same 60 keystroke and mouse steps
+- **Screens**: `ui_compare.sh` types the same 65 keystroke and mouse steps
   into herdr 0.9.5 and herdr-tuios (splits, tabs, workspaces, help and its
   search, go to and its filters, settings, navigate/resize/copy modes, copy
   search with match highlights, rename, close, pane/space/tab/global menus,
-  new/open worktree dialogs, tab clicks). At 60x20 (herdr's mobile layout),
+  new/open worktree dialogs, tab clicks, dragging spaces and tabs). At 60x20 (herdr's mobile layout),
   96x24 and 140x40 every screen line and every visible cell's colour is
   identical (`ui_diff.py`, `style_diff.py`). The one random element, the
   branch name herdr suggests in the new-worktree dialog
