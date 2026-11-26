@@ -295,6 +295,122 @@ def run_checks():
     ws = j("workspace", "create", "--label", "second")
     check("workspaces, tabs, panes over herdr's API", ws and len(j("workspace", "list")["workspaces"]) >= 2)
 
+    # --- the desktop app's agent features (herdr-app docs/commands.md, docs/labels.md) ---
+    def api(method, **params):
+        out = cli("api", "call", method, json.dumps(params))
+        try:
+            return json.loads(out)
+        except Exception:
+            return {"raw": out}
+
+    def labels(addr):
+        out = sh(["hc", "get", addr, "--json"], env=ENV).stdout
+        try:
+            return json.loads(out).get("labels") or {}
+        except Exception:
+            return {}
+
+    # Pins: shared through the herdr.pinned label, pinned agents first.
+    two = j("pane", "split", "--direction", "down")["pane"]["pane_id"]
+    cli("pane", "report-agent", two, "--source", "feat", "--agent", "codex", "--state", "idle")
+    until(lambda: any(a["pane_id"] == two for a in agents()))
+    api("terminal.pin", terminal=two, pinned=True)
+    check("terminal.pin puts the agent first", until(lambda: agents() and agents()[0]["pane_id"] == two), [a["pane_id"] for a in agents()])
+    check("the pin is the shared herdr.pinned label", until(lambda: labels(two).get("herdr.pinned") == "1"), labels(two))
+    api("terminal.pin", terminal=two, pinned=False)
+    check("unpin", until(lambda: not labels(two).get("herdr.pinned")), labels(two))
+
+    # Mark unread: herdr.seen = turn - 1 on an agent that reports through OSC 7501.
+    osc = j("pane", "split", "--direction", "down")["pane"]["pane_id"]
+    cli("pane", "send-text", osc, "printf '\\033]7501;app=claude:state=working\\033\\\\'; sleep 1; printf '\\033]7501;state=idle\\033\\\\'; sleep 600\n")
+    turn = lambda: json.loads(sh(["hc", "get", osc, "--json"], env=ENV).stdout or "{}").get("turn", 0)
+    until(lambda: turn() > 0, 10)
+    focus(osc)
+    check("looking at it writes herdr.seen = turn", until(lambda: labels(osc).get("herdr.seen") == str(turn())), (labels(osc), turn()))
+    focus(second)
+    api("terminal.unread", terminal=osc)
+    check("mark unread: herdr.seen = turn - 1, shown as done", until(lambda: labels(osc).get("herdr.seen") == str(turn() - 1) and agent_state(osc) == "done"),
+          (labels(osc), turn(), agent_state(osc)))
+    cli("pane", "close", osc)
+
+    # Sub-agents: a worker started from an agent's terminal, without a pane.
+    cli("pane", "send-text", first, "hc run --bg --name worker1 claude\n")
+    worker = until(lambda: next((t for t in json.loads(sh(["hc", "ls", "--json"], env=ENV).stdout or "{}").get("terminals", []) if t.get("name") == "worker1"), None), 10)
+    waddr = worker and worker["address"]
+    scr = until(lambda: (lambda s: s if waddr and ("└ " in s and waddr in s) else None)(shot()), 10)
+    check("a sub-agent shows under its parent in the sidebar", scr, (worker, shot()))
+    api("terminal.peek", terminal=waddr or "")
+    scr = shot()
+    check("peek shows it over the tab", "peek" in scr and (waddr or "?") in scr, scr)
+    tabs_before = len(j("tab", "list")["tabs"])
+    cli("action", "invoke", "keep_as_tab")
+    check("keep as tab gives it a tab and a pane", until(lambda: len(j("tab", "list")["tabs"]) == tabs_before + 1 and any(p["pane_id"] == waddr for p in panes())),
+          [p["pane_id"] for p in panes()])
+    api("terminal.park", terminal=waddr or "")
+    check("park takes the pane away, the program keeps running",
+          until(lambda: all(p["pane_id"] != waddr for p in panes()) and any(t.get("address") == waddr and t.get("state", "live") == "live" for t in json.loads(sh(["hc", "ls", "--json"], env=ENV).stdout or "{}").get("terminals", []))),
+          sh(["hc", "ls"], env=ENV).stdout)
+    sh(["hc", "kill", waddr or "none"], env=ENV)
+
+    # A terminal address in terminal text: ctrl+click peeks at it.
+    # (printed by a program in a tab of its own: no shell line, no layout from earlier steps)
+    r = api("tab.new", name="addr", argv=["sh", "-c", "clear; echo see %s here; sleep 120" % first])
+    ap = ((r.get("root_pane") or {}).get("pane_id")) if isinstance(r, dict) else None
+    scr = until(lambda: (lambda t: t if any(("see %s here" % first) in l for l in t.split("\n")) else None)(shot()), 10) or ""
+    row = next((i for i, l in enumerate(scr.split("\n")) if ("see %s here" % first) in l), None)
+    out = ""
+    if row is not None:
+        x = scr.split("\n")[row].index("see %s" % first) + 4
+        out = shot("\033[<16;%d;%dM" % (x + 1, row + 1), "\033[<16;%d;%dm" % (x + 1, row + 1), "<sleep800ms>")
+    check("ctrl+click on a terminal address peeks at it", "peek" in out and first in out, out or ("row not found; screen:\n" + scr + "\nhcshot stderr: " + sh([SHOT, "-w", "120", "-h", "30", "ft"], env=ENV).stderr[-400:]
+                                         + "\npane read: " + cli("pane", "read", second, "--lines", "8")[-600:] + "\npanes: " + str([p["pane_id"] for p in panes()])))
+    if "peek" in out:
+        shot("<c-b>", "x")  # prefix+x closes the peek; the terminal keeps running
+    check("closing the peek leaves the terminal running", any(p["pane_id"] == first for p in panes()))
+    if ap:
+        cli("pane", "close", ap)
+
+    # Settled tabs: out of the tab bar, back when an agent in them needs you.
+    cli("tab", "create", "--label", "parked-work")
+    tid = next(t["tab_id"] for t in j("tab", "list")["tabs"] if t.get("label") == "parked-work")
+    tpane = next(p["pane_id"] for p in panes() if p["tab_id"] == tid)
+    api("tab.settle", id=tid)
+    scr = shot()
+    check("a settled tab leaves the tab bar", "parked-work" not in scr.split("\n")[0], scr.split("\n")[0])
+    cli("pane", "report-agent", tpane, "--source", "feat", "--agent", "claude", "--state", "blocked")
+    scr = until(lambda: (lambda s: s if "parked-work" in s.split("\n")[0] else None)(shot()))
+    check("it comes back when an agent in it needs you", scr, shot().split("\n")[0])
+    cli("tab", "close", tid)
+
+    # Select all: the whole screen and scrollback to the clipboard.
+    cli("pane", "send-text", second, "clear; echo first-line; echo last-line\n")
+    until(lambda: "last-line" in cli("pane", "read", second, "--lines", "5"))
+    focus(second)
+    viewer = subprocess.Popen([SHOT, "-w", "120", "-h", "30", "-wait", "3s", "-clip", "ft"], env=ENV, stdout=subprocess.PIPE, text=True)
+    time.sleep(1)
+    cli("action", "invoke", "select_all")
+    clip = viewer.communicate(timeout=30)[0]
+    check("select all copies screen and scrollback", "first-line" in clip and "last-line" in clip, clip[-300:])
+
+    # The desktop's New menu and tab.new with an agent and its first message.
+    cli("action", "invoke", "new_menu")
+    scr = shot()
+    check("New menu: terminal, installed agents, space, worktrees", all(k in scr for k in ("Terminal", "Start Claude Code", "New space", "New worktree")), scr)
+    shot("<esc>")
+    r = api("tab.new", name="tasked", argv=["sh", "-c", "read l; echo got:$l; sleep 60"], task="hello-task")
+    tp = ((r.get("root_pane") or {}).get("pane_id")) if isinstance(r, dict) else None
+    check("tab.new starts the program and sends its first message (task)",
+          tp and until(lambda: "got:hello-task" in cli("pane", "read", tp, "--lines", "10"), 10), r)
+    if tp:
+        cli("pane", "close", tp)
+
+    # Agent row menu (the desktop agents list): pin / mark unread / park.
+    scr = shot()
+    row = next((i for i, l in enumerate(scr.split("\n")) if "codex" in l), None)
+    out = shot("\033[<2;4;%dM" % (row + 1), "\033[<2;4;%dm" % (row + 1), "<sleep500ms>") if row is not None else ""
+    check("right-click on an agent: Pin to the top / Mark unread / Park", all(k in out for k in ("Pin to the top", "Mark unread", "Park")), out)
+    shot("<esc>")
+
     # --- several machines: a second herdr-core reached through a command
     # (hc machine add --via; ssh works the same way) ---
     other = "tm%d" % (time.time() % 10000)
@@ -309,6 +425,10 @@ def run_checks():
             cli("pane", "send-text", rp, "echo on-$((6*7))-remote\n")
         check("its pane runs on the other core", rp and until(lambda: "on-42-remote" in cli("pane", "read", rp, "--lines", "10")),
               [p["pane_id"] for p in panes()])
+        cli("action", "invoke", "machines")
+        scr = shot()
+        check("Machines dialog lists m2 and offers adding one", "m2" in scr and "Add a machine" in scr, scr)
+        shot("<esc>")
         oenv = dict(ENV, HC_SESSION=other)
         check("the other core holds that terminal", rp and rp.split("/")[-1] in sh(["hc", "ls"], env=oenv).stdout, sh(["hc", "ls"], env=oenv).stdout)
         if rp:
@@ -316,6 +436,30 @@ def run_checks():
     finally:
         sh(["hc", "machine", "rm", "m2"], env=ENV)
         sh(["hc", "server", "stop"], env=dict(ENV, HC_SESSION=other))
+
+    # --- a real ssh machine (opt-in: FEATURES_SSH_TARGET=user@host). Uses a
+    # throwaway hc session there, stopped and forgotten afterwards. ---
+    target = os.environ.get("FEATURES_SSH_TARGET")
+    if target:
+        rsess = "tfssh%d" % (time.time() % 10000)
+        add = sh(["hc", "machine", "add", target, "--name", "sshm", "--session", rsess], env=ENV, timeout=120)
+        check("hc machine add over real ssh", add.returncode == 0, add.stdout + add.stderr)
+        try:
+            cli("api", "call", "workspace.create", json.dumps({"machine": "sshm", "label": "over-ssh"}))
+            scr = until(lambda: (lambda s: s if "sshm" in s and "over-ssh" in s else None)(shot()), 20)
+            check("the ssh machine's space shows in the sidebar", scr, shot())
+            rp = next((p["pane_id"] for p in panes() if p["pane_id"].startswith("sshm/")), None)
+            local_host = sh(["hostname"]).stdout.strip()
+            if rp:
+                cli("pane", "send-text", rp, "echo host-is-$(hostname)\n")
+            out = until(lambda: (lambda o: o if "host-is-" in o.replace("echo host-is-", "") else None)(cli("pane", "read", rp, "--lines", "10")) if rp else None, 20) or ""
+            remote_host = (re.findall(r"host-is-(\S+)", out.replace("echo host-is-$(hostname)", "")) or [""])[0]
+            check("its pane runs on the remote host (hostname differs)", remote_host and remote_host != local_host, (local_host, out[-300:]))
+            if rp:
+                cli("pane", "close", rp)
+        finally:
+            sh(["hc", "exec", "--on", "sshm", "hc --session %s server stop" % rsess], env=ENV, timeout=60)
+            sh(["hc", "machine", "rm", "sshm"], env=ENV)
 
     # --- worktrees: create from the dialog, then delete the checkout ---
     focus(first)

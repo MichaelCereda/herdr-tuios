@@ -128,6 +128,9 @@ and `ui_compare_worktrees.sh` against herdr-tui itself; **API/CLI** =
 
 ### Beyond herdr-tui: plugins and the desktop app's features
 
+Every desktop command, mod and setting, mapped one by one:
+[docs/desktop-parity.md](docs/desktop-parity.md). Highlights:
+
 | feature | evidence |
 |---|---|
 | plugin panels docked beside the panes | e2e (`hello.files`) |
@@ -136,6 +139,10 @@ and `ui_compare_worktrees.sh` against herdr-tui itself; **API/CLI** =
 | the desktop app's Changes panel, as a plugin (`examples/plugins/changes`) | e2e (lists the focused folder's git changes) |
 | the desktop app's shared layout document (`herdr-app`) | e2e (`tools/hcdoc`), checked with the desktop app open (below) |
 | the desktop app's themes (`~/.config/herdr-app/themes/*.json`) | e2e |
+| pinned agents (`herdr.pinned`), mark unread, sub-agents with peek / keep as tab / park | e2e |
+| settled tabs, select all, New menu (start an installed agent), `space.new` / `tab.new` with argv + task | e2e |
+| machines dialog, add over ssh, spaces on a remote machine in its home | e2e (real ssh) |
+| drag to reorder spaces and tabs | screens (against herdr) |
 
 ### Checked side by side with herdr-tui
 

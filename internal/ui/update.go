@@ -55,6 +55,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusText = append(m.statusText, "")
 		}
 		m.statusText[msg.idx] = msg.text
+	case machineAddedMsg:
+		m.onMachineAdded(msg)
 	case toastMsg:
 		m.toasts = append(m.toasts, msg.t)
 	case execDoneMsg:
@@ -174,6 +176,7 @@ func (m *Model) onEvent(ev *hc.Event) tea.Cmd {
 // a notification when it needs the person.
 func (m *Model) statusChanged(t *hc.Terminal, before, after string) tea.Cmd {
 	m.emit("pane.agent_status_changed", map[string]any{"pane_id": t.Address, "status": after, "previous": before})
+	m.unsettleFor(t.Address, after)
 	return m.notify(t, before, after)
 }
 
@@ -276,6 +279,9 @@ func (m *Model) do(b *binding, idx int) tea.Cmd {
 // action runs a named action (herdr's names). Plugins and the palette use
 // the same entry point.
 func (m *Model) action(name string, idx int) tea.Cmd {
+	if cmd, ok := m.desktopAction(name); ok {
+		return cmd
+	}
 	s, t := m.space(), m.tab()
 	switch name {
 	case "help":
@@ -299,9 +305,9 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 		m.overlay = newGoto(m)
 	case "new_workspace":
 		if m.cfg.UI.PromptNewWorkspaceName {
-			m.overlay = newPrompt("new workspace", "", func(v string) { m.newSpace(v, m.startDir) })
+			m.overlay = newPrompt("new workspace", "", func(v string) { m.newSpaceHere(v) })
 		} else {
-			m.newSpace("", m.startDir)
+			m.newSpaceHere("")
 		}
 	case "new_worktree":
 		m.overlay = newWorktreeCreate(m, "")

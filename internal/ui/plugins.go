@@ -164,6 +164,10 @@ func (m *Model) openLinkAt(rows []string, x, y int) tea.Cmd {
 		return nil
 	}
 	line := rows[y]
+	if addr := m.addressAt(line, x); addr != "" { // desktop: a terminal address peeks at it
+		m.peek(addr)
+		return nil
+	}
 	for _, loc := range urlRe.FindAllStringIndex(line, -1) {
 		a := len([]rune(line[:loc[0]]))
 		b := len([]rune(line[:loc[1]]))

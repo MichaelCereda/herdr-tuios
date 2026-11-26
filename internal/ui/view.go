@@ -16,6 +16,7 @@ type viewState struct {
 	Focus            map[string]string `json:"focus"` // tab → focused pane node
 	Zoom             map[string]bool   `json:"zoom"`  // tab → zoomed
 	Collapsed        map[string]bool   `json:"collapsed"`
+	Settled          map[string]bool   `json:"settled,omitempty"` // tabs put away on this screen
 	SidebarCollapsed bool              `json:"sidebar_collapsed"`
 	SidebarWidth     int               `json:"sidebar_width,omitempty"`
 	AgentSort        string            `json:"agent_sort,omitempty"`

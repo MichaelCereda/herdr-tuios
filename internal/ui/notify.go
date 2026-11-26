@@ -26,7 +26,7 @@ func (m *Model) deliver(title, body, addr, state string) tea.Cmd {
 	case "system":
 		return func() tea.Msg {
 			time.Sleep(delay)
-			systemNotify(title, body)
+			systemNotifier(title, body)
 			return nil
 		}
 	default:
@@ -48,17 +48,22 @@ func clean(s string) string {
 	}, s)
 }
 
-func systemNotify(title, body string) {
+// systemNotifier shows a desktop notification; tests swap it.
+var systemNotifier = func(title, body string) {
+	name, args := notifyCommand(title, body)
+	_ = exec.Command(name, args...).Run()
+}
+
+// notifyCommand is the command that shows a system notification here.
+func notifyCommand(title, body string) (string, []string) {
 	switch runtime.GOOS {
 	case "darwin":
 		if p, err := exec.LookPath("terminal-notifier"); err == nil {
-			_ = exec.Command(p, "-title", title, "-message", body, "-group", "herdr-tuios").Run()
-			return
+			return p, []string{"-title", title, "-message", body, "-group", "herdr-tuios"}
 		}
-		script := `display notification "` + esc(body) + `" with title "` + esc(title) + `"`
-		_ = exec.Command("osascript", "-e", script).Run()
+		return "osascript", []string{"-e", `display notification "` + esc(body) + `" with title "` + esc(title) + `"`}
 	default:
-		_ = exec.Command("notify-send", title, body).Run()
+		return "notify-send", []string{title, body}
 	}
 }
 
@@ -98,6 +103,13 @@ func (m *Model) playSound(t *hc.Terminal, state string) {
 var soundPlayer = playFile
 
 func playFile(path, state string) {
+	if name, args := soundCommand(path, state); name != "" {
+		_ = exec.Command(name, args...).Run()
+	}
+}
+
+// soundCommand is the player and file for a sound ("" when there is none).
+func soundCommand(path, state string) (string, []string) {
 	switch runtime.GOOS {
 	case "darwin":
 		if path == "" {
@@ -106,7 +118,7 @@ func playFile(path, state string) {
 				path = "/System/Library/Sounds/Ping.aiff"
 			}
 		}
-		_ = exec.Command("afplay", path).Run()
+		return "afplay", []string{path}
 	default:
 		if path == "" {
 			for _, p := range []string{"/usr/share/sounds/freedesktop/stereo/complete.oga", "/usr/share/sounds/freedesktop/stereo/message.oga"} {
@@ -117,13 +129,13 @@ func playFile(path, state string) {
 			}
 		}
 		if path == "" {
-			return
+			return "", nil
 		}
 		for _, player := range []string{"paplay", "pw-play", "aplay"} {
 			if p, err := exec.LookPath(player); err == nil {
-				_ = exec.Command(p, path).Run()
-				return
+				return p, []string{path}
 			}
 		}
 	}
+	return "", nil
 }

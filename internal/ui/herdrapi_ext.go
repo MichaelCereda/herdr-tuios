@@ -312,6 +312,98 @@ func (m *Model) extension(method string, p params) (map[string]any, tea.Cmd, err
 			return nil, nil, notFound("pane " + p.s("id"))
 		}
 		return map[string]any{"terminal": n.Terminal, "workspace_id": s.ID, "tab_id": t.ID}, nil, nil
+	// The desktop app's commands (herdr-app docs/commands.md), by its names.
+	case "terminal.pin", "terminal.peek", "terminal.keep", "terminal.park", "terminal.unread":
+		addr := p.s("terminal")
+		t := m.terms[addr]
+		if t == nil {
+			return nil, nil, notFound("terminal " + addr)
+		}
+		switch method {
+		case "terminal.pin":
+			m.setPinned(addr, p.b("pinned", true))
+		case "terminal.peek":
+			m.peek(addr)
+		case "terminal.keep":
+			m.keepAsTab(addr)
+		case "terminal.park":
+			m.park(addr)
+		case "terminal.unread":
+			m.markUnread(addr)
+		}
+		return res("ok", "terminal", addr), nil, nil
+	case "tab.settle", "tab.unsettle":
+		s, t := m.space(), m.tab()
+		if id := p.s("id"); id != "" {
+			s, t = m.tabByID(id)
+		}
+		if t == nil {
+			return nil, nil, notFound("tab " + p.s("id"))
+		}
+		if method == "tab.settle" {
+			m.settle(s, t)
+		} else {
+			delete(m.view.Settled, t.ID)
+			m.view.save()
+		}
+		return res("ok", "tab_id", t.ID), nil, nil
+	case "space.new", "tab.new": // desktop names: optionally start an agent (argv) with a first message (task)
+		var argv []string
+		if a, ok := p["argv"].([]any); ok {
+			for _, x := range a {
+				argv = append(argv, fmt.Sprint(x))
+			}
+		}
+		if method == "space.new" {
+			folder := expandHome(p.s("folder"))
+			m.onMachine = p.s("machine")
+			if folder == "" {
+				if m.onMachine != "" {
+					folder = m.remoteHome(m.onMachine)
+				} else {
+					folder = m.startDir
+				}
+			}
+			prev := m.view.Active
+			m.newSpace(p.s("name"), folder)
+			m.onMachine = ""
+			s := m.space()
+			if s == nil || m.view.Active == prev {
+				return nil, nil, apiErr{"internal", "space was not created" + m.lastErr()}
+			}
+			t := s.Tabs[0]
+			if len(argv) > 0 {
+				if ps := t.Root.Panes(); len(ps) > 0 { // run the agent in its first terminal
+					m.sendBytes(ps[0].Terminal, []byte(shellJoin(argv)+"\r"))
+					m.sendTask(ps[0].Terminal, p.s("task"))
+				}
+			}
+			if !p.b("focus", true) {
+				m.view.Active = prev
+			}
+			return res("space_created", "space", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
+		}
+		if id := p.s("space"); id != "" {
+			if s := m.doc.Space(id); s != nil {
+				m.view.Active = s.ID
+			}
+		}
+		node := m.newTabArgv(p.s("name"), argv)
+		addr := m.terminalOfNode(node)
+		if addr == "" {
+			return nil, nil, apiErr{"internal", "tab was not created" + m.lastErr()}
+		}
+		m.sendTask(addr, p.s("task"))
+		s, t, _ := m.doc.FindTerminal(addr)
+		return res("tab_created", "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
+	case "agent.select":
+		ag := m.agentList()
+		i := p.n("index", 0)
+		if i < 1 || i > len(ag) {
+			return nil, nil, notFound("agent " + p.s("index"))
+		}
+		m.focusTerminal(ag[i-1].Address)
+		return res("ok", "terminal", ag[i-1].Address), nil, nil
 	case "ui.state":
 		out := res("ui_state", "mode", m.mode.String())
 		if s := m.space(); s != nil {

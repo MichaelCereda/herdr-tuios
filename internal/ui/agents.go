@@ -85,6 +85,7 @@ func (m *Model) agentList() []*hc.Terminal {
 	for j, e := range out {
 		res[j] = e.t
 	}
+	pinnedFirst(res) // desktop: pinned agents go first (herdr.pinned)
 	return res
 }
 

@@ -370,7 +370,7 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 		if src, _ := m.wsByID(p.s("source_workspace_id")); src != nil && cwd == "" {
 			cwd = src.Folder
 		}
-		if cwd == "" {
+		if cwd == "" && p.s("machine") == "" {
 			cwd = m.startDir
 		}
 		prev := m.view.Active
@@ -390,6 +390,9 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 				}
 				m.fetchDocAsync(mach)
 			}
+			if cwd == "" { // desktop: a machine's terminals start in its home
+				cwd = m.remoteHome(mach)
+			}
 		}
 		m.onMachine = p.s("machine")
 		m.newSpaceEnv(p.s("label"), cwd, envOf(p))
@@ -402,7 +405,12 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 			m.view.Active = prev
 		}
 		t := s.Tabs[0]
-		return res("workspace_created", "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.paneInfo(s, t, t.Root.Panes()[0])), nil, nil
+		if len(t.Root.Panes()) == 0 { // its terminal didn't start: don't leave an empty space
+			m.closeSpace(s.ID)
+			m.view.Active = prev
+			return nil, nil, apiErr{"internal", "the workspace's terminal did not start" + m.lastErr()}
+		}
+		return res("workspace_created", "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
 	case "workspace.focus":
 		s, _ := m.wsByID(p.s("workspace_id"))
 		if s == nil {
@@ -524,7 +532,7 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 		t := s.Tabs[0]
 		wt := m.worktreeInfo(repo, worktreeInfo{path: path, branch: branch})
 		m.publish("worktree_created", "workspace", m.wsInfo(s), "worktree", wt)
-		return res("worktree_created", "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.paneInfo(s, t, t.Root.Panes()[0]), "worktree", wt), nil, nil
+		return res("worktree_created", "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t), "worktree", wt), nil, nil
 	case "worktree.open":
 		repo, _ := m.repoFor(p)
 		if repo == "" {
@@ -556,7 +564,7 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 		t := s.Tabs[0]
 		wt := m.worktreeInfo(repo, *target)
 		m.publish("worktree_opened", "workspace", m.wsInfo(s), "worktree", wt, "already_open", already)
-		return res("worktree_opened", "already_open", already, "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.paneInfo(s, t, t.Root.Panes()[0]), "worktree", wt), nil, nil
+		return res("worktree_opened", "already_open", already, "workspace", m.wsInfo(s), "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t), "worktree", wt), nil, nil
 	case "worktree.remove":
 		s, _ := m.wsByID(p.s("workspace_id"))
 		if s == nil {
@@ -631,7 +639,7 @@ func (m *Model) api(method string, p params) (map[string]any, tea.Cmd, error) {
 		}
 		s, t := m.tabByID(nt.ID)
 		m.publish("tab_created", "tab", m.tabInfo(s, t))
-		return res("tab_created", "tab", m.tabInfo(s, t), "root_pane", m.paneInfo(s, t, t.Root.Panes()[0])), nil, nil
+		return res("tab_created", "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
 	case "tab.focus":
 		s, t := m.tabByID(p.s("tab_id"))
 		if t == nil {

@@ -18,6 +18,7 @@ type popupPane struct {
 	addr, title string
 	w, h        string
 	kill        bool // end the program when the popup closes
+	peek        bool // a peek at a running terminal (desktop): keep_as_tab keeps it
 	p           *pane.Pane
 	outer       doc.Rect
 	inner       doc.Rect

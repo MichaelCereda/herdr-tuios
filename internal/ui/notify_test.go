@@ -2,6 +2,8 @@ package ui
 
 import (
 	"fmt"
+	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -75,5 +77,53 @@ func TestNotificationDelivery(t *testing.T) {
 	m.deliver("Inside", "toast", "", "done")
 	if len(m.toasts) != 1 || m.toasts[0].title != "Inside" {
 		t.Fatalf("%+v", m.toasts)
+	}
+}
+
+// "system" delivery hands title and body to the desktop notifier, through
+// terminal-notifier or osascript on macOS, notify-send elsewhere.
+func TestSystemNotification(t *testing.T) {
+	got := make(chan [2]string, 1)
+	old := systemNotifier
+	systemNotifier = func(title, body string) { got <- [2]string{title, body} }
+	defer func() { systemNotifier = old }()
+	m := &Model{cfg: config.Defaults(), view: &viewState{}}
+	m.cfg.UI.Toast.Delivery = "system"
+	m.deliver("Agent blocked", "claude needs you", "", "blocked")()
+	select {
+	case g := <-got:
+		if g != [2]string{"Agent blocked", "claude needs you"} {
+			t.Fatal(g)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("not delivered")
+	}
+	name, args := notifyCommand(`a "q"`, "b")
+	if runtime.GOOS == "darwin" {
+		if !strings.HasSuffix(name, "terminal-notifier") && !(name == "osascript" && strings.Contains(args[1], `with title "a \"q\""`)) {
+			t.Fatal(name, args)
+		}
+	} else if name != "notify-send" {
+		t.Fatal(name)
+	}
+}
+
+// The real player runs: on macOS afplay plays the default sounds (at
+// volume 0, so the test is silent).
+func TestSoundPlays(t *testing.T) {
+	for _, st := range []string{"done", "blocked"} {
+		name, args := soundCommand("", st)
+		if name == "" {
+			t.Skip("no sound player here")
+		}
+		if runtime.GOOS == "darwin" {
+			args = append([]string{"-v", "0"}, args...)
+		}
+		if out, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+			if strings.Contains(string(out), "AudioQueueStart failed") {
+				t.Skipf("no audio output available right now: %s", out)
+			}
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
+		}
 	}
 }

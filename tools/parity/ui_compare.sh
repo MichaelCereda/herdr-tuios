@@ -94,6 +94,11 @@ step "copy search finds both" '<c-b>' '[' '<sleep300ms>' / abc '<sleep200ms>' '<
 step "next match (n)" n
 step "esc clears the search" '<esc>'
 step "q leaves copy mode" q
+step "rename this space zz" '<sleep300ms>' '<c-b>' W '<sleep300ms>' '<c-u>' zz '<sleep200ms>' '<enter>'
+step "drag the first space below the second" '<sleep300ms>' "$(printf '\033[<0;5;3M')" '<sleep150ms>' "$(printf '\033[<32;5;4M')" '<sleep150ms>' "$(printf '\033[<32;5;5M')" '<sleep150ms>' "$(printf '\033[<32;5;6M')" '<sleep150ms>' "$(printf '\033[<0;5;6m')" '<sleep500ms>'
+step "a second tab named t2" '<sleep300ms>' '<c-b>' c '<sleep300ms>' t2 '<sleep200ms>' '<enter>' '<sleep500ms>'
+step "drag tab 1 onto tab 2" '<sleep300ms>' "$(printf '\033[<0;30;1M')" '<sleep150ms>' "$(printf '\033[<32;34;1M')" '<sleep150ms>' "$(printf '\033[<32;38;1M')" '<sleep150ms>' "$(printf '\033[<0;38;1m')" '<sleep500ms>'
+step "drag t2 before tab 1" '<sleep300ms>' "$(printf '\033[<0;40;1M')" '<sleep150ms>' "$(printf '\033[<32;34;1M')" '<sleep150ms>' "$(printf '\033[<32;27;1M')" '<sleep150ms>' "$(printf '\033[<0;27;1m')" '<sleep500ms>'
 
 hc kill ha >/dev/null; hc kill hb >/dev/null
 XDG_CONFIG_HOME="$DEV/uih" herdr --session ui server stop >/dev/null 2>&1 || true

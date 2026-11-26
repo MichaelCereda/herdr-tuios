@@ -110,6 +110,7 @@ type Model struct {
 	attnChecked    time.Time
 	hostFg, hostBg string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
 	overlayCursor  *tea.Cursor
+	seenSent       map[string]uint64 // terminal → the turn this screen last wrote herdr.seen for
 	mobileScroll   int
 	mobileCmd      tea.Cmd
 }
@@ -124,7 +125,7 @@ func New(cfg *config.Config) (*Model, error) {
 		cfg: cfg, keys: newKeymap(cfg), core: core,
 		terms: map[string]*hc.Terminal{}, panes: map[string]*pane.Pane{},
 		docs: map[string]*machineDoc{}, origin: map[string]string{}, doc: &doc.Document{},
-		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, meta: map[string]map[string]string{}, detected: map[string]*detected{}, reported: map[string]*reportedAgent{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
+		view: loadView(), panels: map[string]*panelState{}, closing: map[string]bool{}, seenSent: map[string]uint64{}, meta: map[string]map[string]string{}, detected: map[string]*detected{}, reported: map[string]*reportedAgent{}, lastFocus: map[string]string{}, notified: map[string]string{}, dark: true,
 	}
 	m.applyViewSettings()
 	m.theme = themeFrom(cfg, true)
@@ -402,9 +403,10 @@ func (m *Model) markSeen(addr string) {
 		r.state = "idle"
 	}
 	t := m.terms[addr]
-	if t == nil || t.Turn <= seenTurn(t) {
-		return
+	if t == nil || t.Turn <= seenTurn(t) || m.seenSent[addr] == t.Turn {
+		return // once per turn (docs/labels.md): a "mark unread" elsewhere isn't overruled
 	}
+	m.seenSent[addr] = t.Turn
 	turn := t.Turn
 	go func() {
 		_ = m.core.Call("terminal.label", map[string]any{"terminal": addr, "labels": map[string]string{"herdr.seen": itoa(turn)}}, nil)

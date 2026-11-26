@@ -86,6 +86,29 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 
+	// Space / tab drag: reorder (herdr's sidebar drag, desktop space.move / tab.move).
+	if itemDrag != nil {
+		if isMotion {
+			m.dragItem(x, y)
+		}
+		if isRelease {
+			switch {
+			case itemDrag.kind == "tab" && itemDrag.moved:
+				if s := m.space(); s != nil {
+					if at, ok := m.tabDropIndex(x, y); ok {
+						m.moveTabInsert(s.ID, itemDrag.id, at)
+					}
+				}
+			case itemDrag.kind == "tab":
+				m.switchTab(itemDrag.id)
+			case !itemDrag.moved:
+				m.switchSpace(itemDrag.id)
+			}
+			itemDrag = nil
+		}
+		return nil
+	}
+
 	// Divider drag.
 	if divDrag != nil {
 		if isMotion {
@@ -145,8 +168,8 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 					} else if mo.Button == tea.MouseMiddle {
 						m.switchTab(h.id)
 						return m.action("close_tab", 0)
-					} else {
-						m.switchTab(h.id)
+					} else { // herdr: focused on release, unless dragged
+						itemDrag = &dragItem{kind: "tab", id: h.id, x: x, y: y}
 					}
 					return nil
 				}
@@ -276,14 +299,32 @@ func (m *Model) sidebarClick(x, y int, b tea.MouseButton) tea.Cmd {
 			if b == tea.MouseRight {
 				m.spaceMenu(x, y, h.id)
 			} else {
-				m.switchSpace(h.id)
+				if b == tea.MouseLeft { // herdr: selected on release, unless it was dragged
+					itemDrag = &dragItem{kind: "space", id: h.id}
+				} else {
+					m.switchSpace(h.id)
+				}
 			}
 			return nil
 		}
 	}
 	for _, h := range g.agentRows {
 		if in(h, x, y) {
+			if b == tea.MouseRight {
+				m.agentMenu(x, y, h.id)
+				return nil
+			}
 			m.focusTerminal(h.id)
+			return nil
+		}
+	}
+	for _, h := range g.subRows {
+		if in(h, x, y) {
+			if b == tea.MouseRight {
+				m.agentMenu(x, y, h.id)
+			} else {
+				m.peek(h.id)
+			}
 			return nil
 		}
 	}

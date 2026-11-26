@@ -50,6 +50,7 @@ type geometry struct {
 		addr string
 	}
 	paneW, paneH              int
+	subRows                   []hit // sub-agent rows in the sidebar
 	mobileSwitch, mobileClose doc.Rect
 	mobileTargets             []mobileTarget
 }
@@ -489,6 +490,24 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			g.agentRows = append(g.agentRows, hit{0, sw, y + l, a.Address})
 		}
 		y += lines + m.cfg.UI.Sidebar.Agents.RowGap
+		// Workers it started without a pane (desktop: sub-agents under their parent).
+		for _, sub := range m.subAgents(a.Address) {
+			if y >= m.height-1 {
+				break
+			}
+			depth := 1
+			for p := sub.Parent; p != nil && *p != a.Address; {
+				depth++
+				pt := m.terms[*p]
+				if pt == nil || depth > 4 {
+					break
+				}
+				p = pt.Parent
+			}
+			m.subAgentRow(buf, y, sw, sub, depth)
+			g.subRows = append(g.subRows, hit{0, sw, y, sub.Address})
+			y++
+		}
 	}
 	text(buf, sw-1, m.height-1, 1, "«", muted)
 	g.collapse = hit{sw - 2, sw, m.height - 1, "collapse"}
@@ -552,6 +571,9 @@ func (m *Model) drawTabBar(buf uv.Screen) {
 	// one cell apart, then " + ".
 	if s != nil {
 		for i, t := range s.Tabs {
+			if m.settledHidden(t) { // desktop: settled tabs leave the bar until shown or needed
+				continue
+			}
 			label := t.Name
 			if label == "" {
 				label = fmt.Sprint(i + 1)

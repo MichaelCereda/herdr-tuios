@@ -1,0 +1,116 @@
+# herdr-tuios and the desktop app (herdr-app)
+
+Every command in the desktop app's `docs/commands.md`, every shipped mod,
+layout and settings section, and what herdr-tuios does for it.
+
+- **yes**: herdr-tuios does it; *how* names the action (palette / `[keys]`
+  / `herdr-tuios action invoke <name>`) or API method
+  (`herdr-tuios api call <method> '<json>'`).
+- **≈**: the same result in a terminal's terms.
+- **n/a**: a window or GPU feature a terminal UI doesn't have.
+
+Evidence: **e2e** = `tools/parity/features.py`, **screens** =
+`tools/parity/ui_compare*.sh` against herdr-tui, **unit** = `go test ./...`.
+
+## Commands
+
+| desktop command | herdr-tuios | how | evidence |
+|---|---|---|---|
+| `space.new` (name, folder, tab, argv, task, machine, focus) | yes | `api call space.new`; `new_workspace`; on a remote space, new spaces go to its machine, in its home | e2e (space on a machine, over real ssh) |
+| `space.close` | yes | `close_workspace`, space menu, `workspace close` | screens, API |
+| `space.rename` | yes | `rename_workspace`, space menu | screens, API |
+| `space.move` | yes | drag in the sidebar, `workspace move` | screens (drag vs herdr), API |
+| `tab.new` (name, space, folder, argv, task, focus) | yes | `api call tab.new`; `new_tab`, New menu | e2e (argv + task) |
+| `tab.new` with `mod` / `props` | ≈ | plugin panes and panels (`plugin pane open`, `[[panels]]`) | e2e |
+| `tab.close` | yes | `close_tab`, tab menu, middle click | screens, API |
+| `tab.rename` | yes | `rename_tab`, tab menu | screens |
+| `tab.move` (index, by) | yes | drag in the tab bar, `move_tab_previous/next`, `tab move` | screens (drag vs herdr), API |
+| `pane.split` (direction, argv) | yes | `split_vertical/horizontal`, pane menu, `pane split` | screens, API |
+| `pane.split` with `mod` | ≈ | plugin panels beside the panes | e2e |
+| `pane.close` | yes | `close_pane`, pane menu | screens, API |
+| `terminal.open` (place tab/right/down) | yes | `tab.new` / `pane split` with argv | e2e, API |
+| `terminal.keep` | yes | `keep_as_tab`, agent menu "Keep as tab", `api call terminal.keep` | e2e |
+| `terminal.park` | yes | `park_pane`, agent menu "Park", `api call terminal.park` | e2e |
+| `terminal.right_click` | yes | pane menu "Send right-clicks to pane" (label `herdr.right-click`) | screens |
+| `terminal.pin` | yes | `pin_agent`, agent menu, `api call terminal.pin` (label `herdr.pinned`) | e2e |
+| `terminal.kill` | yes | `pane close`, closing a pane / tab | API |
+| `space.select` / `.next` / `.prev` | yes | `switch_workspace`, `next/previous_workspace`, click | screens |
+| `tab.select` / `.next` / `.prev` | yes | `switch_tab`, `next/previous_tab`, click | screens |
+| `tab.settle` / `tab.unsettle` | yes | `settle_tab`, `unsettle_tabs`, `api call tab.settle` | e2e (hidden, back when an agent needs you) |
+| `pane.zoom` | yes | `zoom` | screens |
+| `pane.rename` | yes | `rename_pane`, pane menu | screens |
+| `pane.focus` / `pane.go` | yes | click, `focus_pane_*`, navigate mode, `pane focus` | screens, API |
+| `pane.resize` | yes | resize mode, divider drag, `pane resize` | screens, API |
+| `pane.swap` | yes | `swap_pane_*`, pane menu "Swap with focused pane" | screens, API |
+| `terminal.peek` | yes | sub-agent row click, ctrl+click on `t7` / `vps/t7` in text, `api call terminal.peek` | e2e |
+| `terminal.show` | ≈ | peek (over the tab) | e2e |
+| `terminal.select_all` | yes | `select_all` (screen and scrollback to the clipboard) | e2e |
+| `terminal.select` / `adjust_selection` / `clear_selection` / `copy` | yes | copy mode (v / V, motions, y), mouse selection | screens, e2e |
+| `terminal.scroll` | yes | wheel, copy mode (g / G / pages), API | screens |
+| `terminal.paste` | yes | bracketed paste | — |
+| `terminal.paste_image` | yes | `remote_image_paste` (herdr's) | — |
+| `terminal.search` | yes | copy mode `/` `?` with match counter and highlights | screens |
+| `agent.focus` / `.next` / `.prev` | yes | click, `next_agent`, `previous_agent`, `agent focus` | API |
+| `agent.select` (index) | yes | `focus_agent N`, `api call agent.select` | API |
+| `layout.*` (switch, clone, set, toggle, show, hide, resize, select, reset) | ≈ | the TUI's arrangement is its config: sidebar (`toggle_sidebar`, width drag), tab bar, plugin panels (`plugin panel toggle`, `[[panels]]` place/size) | e2e (panels) |
+| `mod.open` / `mod.clone` | ≈ | plugins: `plugin pane open`, `plugin link` / copy the folder | e2e |
+| `overlay.close` | yes | esc / prefix+x on popups | screens |
+| `app.help` | yes | `help` (herdr's keys dialog) | screens |
+| `app.palette` | yes | `command_palette` (every action, plugin entries) | e2e |
+| `app.settings` (look, alerts, updates) | yes | `settings`: theme, indicators, sound, toasts, integrations (herdr's) | screens |
+| `app.theme` | yes | settings → theme, `[theme]`, the desktop's `themes/*.json` | e2e |
+| `app.update_core` | yes | `update_core` (runs `hc update` in a popup) | — (not run in tests: it replaces your hc) |
+| `app.check_updates` / `app.update` | ≈ | herdr-tuios is built from source; herdr's integration updates show in settings | screens |
+| `app.welcome` / `app.whats_new` | n/a | no release channel for herdr-tuios yet |  |
+| `app.feedback` | n/a | — |  |
+| `app.reset` | ≈ | `reload_config`; delete `~/.config/herdr-tuios/config.toml` |  |
+| `app.zoom_in` / `zoom_out` / `zoom_reset` | n/a | the terminal's own font size |  |
+| `app.quit` / `app.hide*` / `app.show_all` | ≈ | `detach` (prefix+q): the UI leaves, terminals keep running |  |
+| `window.close` / `minimize` / `maximize` | n/a | the host terminal's window |  |
+
+## Shipped mods
+
+| mod | herdr-tuios | evidence |
+|---|---|---|
+| agents (sidebar list, priority / grouped, pins, "Needs you", sub-agents) | sidebar agents (herdr's), pins first, sub-agents under their parent, row menu: Pin / Mark unread / Park / Peek / Keep as tab | e2e, screens |
+| spaces (sidebar, worktree groups, drag) | sidebar spaces, nested worktrees, collapse, drag | screens, worktree screens |
+| tabs | tab bar (herdr's), drag, menu | screens |
+| pane (pane header) | pane frames with names (herdr's) | screens |
+| peek | peek popup | e2e |
+| picker / prompt / confirm | herdr's dialogs; for plugins `ui pick / prompt / confirm` | e2e |
+| toast | in-app toasts | e2e |
+| help | keys dialog | screens |
+| menu / new-menu | global and context menus (herdr's); `new_menu`: terminal, installed agents, space, worktrees | screens, e2e |
+| worktree | new / open / delete worktree dialogs | worktree screens |
+| machine-add | `machines` (list, remove), `add_machine` (ssh target) | e2e |
+| changes | `examples/plugins/changes` (plugin panel) | e2e |
+| files | `examples/plugins/files` (plugin panel) | — |
+| workspace-chrome / workspace-status | tab bar status and sidebar git line (herdr's) | screens |
+| terminals-bar / terminals-pane ("Terminals" layout) | ≈ hide the sidebar (`toggle_sidebar`) |  |
+| win98 (layout and theme) | n/a (a themed GPU layout) |  |
+
+## Shared state
+
+| desktop | herdr-tuios | evidence |
+|---|---|---|
+| layout document `herdr-app` (spaces, tabs, splits; unknown fields kept) | read and written; checked with the desktop app open | unit (`TestRoundTripKeepsUnknown`), e2e |
+| `herdr.seen` (done until looked at, once per turn, mark unread = turn − 1) | yes | e2e |
+| `herdr.pinned` | yes | e2e |
+| machines (`hc machine`), remote ids `vps/t7` | yes | e2e (second core; real ssh) |
+| closing the window leaves terminals running; kept panes after a reboot | yes, and claude / codex / opencode resume | e2e |
+
+## Settings sections
+
+| desktop | herdr-tuios |
+|---|---|
+| Look: fonts, line height, cell width, scroll speed | n/a except scroll speed (`[ui] mouse_scroll_lines`); colours: themes |
+| Alerts: sounds, notifications | settings → sound, toasts (in-app, terminal, system) |
+| Updates | settings → integrations; `update_core` |
+| Machines | `machines`, `add_machine` |
+| Privacy (telemetry) | n/a: herdr-tuios sends no telemetry |
+
+## Desktop CLI (`herdr-app ls / status / commands / --skill`)
+
+`herdr-tuios status`, `herdr-tuios action list` (every action), `herdr-tuios
+api call ui.state`, and herdr's full CLI (`workspace / tab / pane / agent
+list`).

@@ -159,11 +159,15 @@ func (m *Model) newSpace(name, folder string) {
 	m.addPane(sid, tid, "", doc.Row, nil, folder)
 }
 
-func (m *Model) newTab(name string) {
+func (m *Model) newTab(name string) { m.newTabArgv(name, nil) }
+
+// newTabArgv makes a tab whose terminal runs argv (a shell when nil) and
+// returns that terminal's address.
+func (m *Model) newTabArgv(name string, argv []string) string {
 	s := m.space()
 	if s == nil {
 		m.newSpace("", m.startDir)
-		return
+		return ""
 	}
 	cwd := m.newCwd(s)
 	var nt *doc.Tab
@@ -178,12 +182,12 @@ func (m *Model) newTab(name string) {
 		if err != nil {
 			m.flash(err.Error())
 		}
-		return
+		return ""
 	}
 	tid := nt.ID
 	m.view.Tabs[s.ID] = tid
 	m.emit("tab.created", map[string]any{"workspace_id": s.ID, "tab_id": tid, "label": name})
-	m.addPane(s.ID, tid, "", doc.Row, nil, cwd)
+	return m.addPane(s.ID, tid, "", doc.Row, argv, cwd)
 }
 
 // addPane starts a terminal and puts it in the tab, split from `from`
