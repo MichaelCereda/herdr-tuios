@@ -21,18 +21,28 @@ import (
 )
 
 var desktopActionTitles = map[string]string{
-	"pin_agent":     "Pin agent to the top (or unpin)",
-	"mark_unread":   "Mark agent unread",
-	"keep_as_tab":   "Keep the peeked terminal as a tab",
-	"park_pane":     "Park pane (keeps running, no pane)",
-	"settle_tab":    "Settle tab (put away, still running)",
-	"unsettle_tabs": "Bring settled tabs back",
-	"select_all":    "Copy the whole screen and scrollback",
-	"machines":      "Machines",
-	"add_machine":   "Add a machine (ssh)",
-	"update_core":   "Update herdr-core",
-	"new_menu":      "New… (terminal, agent, space, worktree)",
-	"layout_switch": "Next layout (herdr, terminals, focus, yours)",
+	"pin_agent":       "Pin agent to the top (or unpin)",
+	"mark_unread":     "Mark agent unread",
+	"keep_as_tab":     "Keep the peeked terminal as a tab",
+	"park_pane":       "Park pane (keeps running, no pane)",
+	"settle_tab":      "Settle tab (put away, still running)",
+	"unsettle_tabs":   "Bring settled tabs back",
+	"select_all":      "Copy the whole screen and scrollback",
+	"machines":        "Machines",
+	"add_machine":     "Add a machine (ssh)",
+	"update_core":     "Update herdr-core",
+	"new_menu":        "New… (terminal, agent, space, worktree)",
+	"layout_switch":   "Next layout (herdr, terminals, focus, yours)",
+	"whats_new":       "What's new",
+	"check_updates":   "Check for updates",
+	"update":          "Update herdr-tuios and restart (terminals keep running)",
+	"feedback":        "Draft feedback",
+	"window_minimize": "Minimize the window",
+	"window_maximize": "Maximize the window, or back",
+	"zoom_in":         "Bigger text (terminals that take it)",
+	"zoom_out":        "Smaller text",
+	"zoom_reset":      "Normal text size",
+	"quit":            "Quit (terminals keep running)",
 }
 
 func init() {
@@ -83,6 +93,19 @@ func (m *Model) desktopAction(name string) (tea.Cmd, bool) {
 		m.overlay = newMachines(m)
 	case "new_menu":
 		m.overlay = newMenu(m)
+	case "whats_new":
+		m.whatsNew("")
+	case "check_updates":
+		return m.checkUpdates(false), true
+	case "update":
+		m.selfUpdate()
+	case "feedback":
+		m.feedback()
+	case "window_minimize", "window_maximize", "zoom_in", "zoom_out", "zoom_reset":
+		return m.windowAction(name), true
+	case "quit":
+		m.detachOnly = true
+		return tea.Quit, true
 	case "layout_switch":
 		if err := m.switchLayout(""); err != nil {
 			m.flash(err.Error())

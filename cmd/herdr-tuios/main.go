@@ -2,8 +2,10 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
+	"syscall"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -11,7 +13,10 @@ import (
 	"herdr-tuios/internal/ui"
 )
 
-var version = "0.1.0-dev"
+var version = "0.2.0"
+
+//go:embed CHANGELOG.md
+var changelog string
 
 func main() {
 	args := os.Args[1:]
@@ -36,7 +41,7 @@ func run() int {
 		fmt.Fprintln(os.Stderr, "herdr-tuios: already inside Herdr (set HERDR_TUIOS_ALLOW_NESTED=1 to nest)")
 		return 1
 	}
-	ui.Version = version
+	ui.Version, ui.Changelog = version, changelog
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "config:", err)
@@ -61,6 +66,13 @@ func run() int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "herdr-tuios:", err)
 		return 1
+	}
+	if m.RestartRequested() { // updated: carry on in the new binary (terminals kept running)
+		self, _ := os.Executable()
+		if err := syscall.Exec(self, os.Args, os.Environ()); err != nil {
+			fmt.Fprintln(os.Stderr, "herdr-tuios: restart:", err)
+			return 1
+		}
 	}
 	if msg := m.ExitMessage(); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)

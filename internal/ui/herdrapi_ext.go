@@ -396,6 +396,40 @@ func (m *Model) extension(method string, p params) (map[string]any, tea.Cmd, err
 		m.sendTask(addr, p.s("task"))
 		s, t, _ := m.doc.FindTerminal(addr)
 		return res("tab_created", "tab", m.tabInfo(s, t), "root_pane", m.rootPaneInfo(s, t)), nil, nil
+	case "app.feedback": // a draft for the person to review and send
+		path, err := m.feedbackDraft(p.s("message"), p.s("from"))
+		if err != nil {
+			return nil, nil, apiErr{"internal", err.Error()}
+		}
+		return res("ok", "draft", path), nil, nil
+	case "app.welcome":
+		m.overlay = &onboardingOverlay{}
+		return res("ok"), nil, nil
+	case "app.whats_new", "app.check_updates", "app.update", "app.zoom_in", "app.zoom_out", "app.zoom_reset",
+		"app.quit", "app.hide", "window.close", "window.minimize", "window.maximize":
+		action := map[string]string{"app.whats_new": "whats_new", "app.check_updates": "check_updates", "app.update": "update",
+			"app.zoom_in": "zoom_in", "app.zoom_out": "zoom_out", "app.zoom_reset": "zoom_reset", "app.quit": "quit",
+			"app.hide": "window_minimize", "window.close": "quit", "window.minimize": "window_minimize", "window.maximize": "window_maximize"}[method]
+		return res("ok", "action", action), m.action(action, 0), nil
+	case "layout.select": // show one child of a stack: panels docked on one side
+		place, child := p.s("stack"), p.s("child")
+		def, ok := m.panelDef(child)
+		if !ok {
+			return nil, nil, apiErr{"not_found", "no panel " + child}
+		}
+		if place == "" {
+			place = orDefault(def.Place, "right")
+		}
+		for _, q := range m.panelOrder() {
+			if q != child && orDefault(m.panels[q].def.Place, "right") == place {
+				m.closePanel(q)
+			}
+		}
+		if m.panels[child] == nil {
+			m.togglePanel(child)
+		}
+		m.view.save()
+		return res("ok", "shown", m.currentLayout()), nil, nil
 	case "layout.list":
 		return res("layout_list", "layouts", layoutNames(), "current", orDefault(m.view.Layout, "herdr"), "shown", m.currentLayout()), nil, nil
 	case "layout.switch":
@@ -457,7 +491,7 @@ func (m *Model) extension(method string, p params) (map[string]any, tea.Cmd, err
 		m.focusTerminal(ag[i-1].Address)
 		return res("ok", "terminal", ag[i-1].Address), nil, nil
 	case "ui.state":
-		out := res("ui_state", "mode", m.mode.String())
+		out := res("ui_state", "mode", m.mode.String(), "version", FullVersion())
 		if s := m.space(); s != nil {
 			out["workspace_id"] = s.ID
 		}

@@ -111,6 +111,9 @@ type Model struct {
 	hostFg, hostBg string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
 	overlayCursor  *tea.Cursor
 	seenSent       map[string]uint64 // terminal → the turn this screen last wrote herdr.seen for
+	updateReady      bool // a newer build is in the source checkout
+	restartRequested bool // exec the updated binary after exiting
+	maximized        bool
 	mobileScroll   int
 	mobileCmd      tea.Cmd
 }
@@ -197,6 +200,7 @@ func (m *Model) Start() error {
 	if m.showOnboarding() {
 		m.overlay = &onboardingOverlay{}
 	}
+	m.noteVersion()
 	for _, t := range m.terms {
 		m.maybeResume(t)
 	}
@@ -483,7 +487,7 @@ func (m *Model) flash(msg string) {
 
 // Init starts the clock.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(tick(), m.statusCmds(), m.detectTick(), tea.RequestBackgroundColor, tea.RequestForegroundColor)
+	return tea.Batch(tick(), m.statusCmds(), m.detectTick(), tea.RequestBackgroundColor, tea.RequestForegroundColor, m.checkUpdates(true))
 }
 
 func tick() tea.Cmd {

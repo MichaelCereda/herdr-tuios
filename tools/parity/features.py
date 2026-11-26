@@ -93,10 +93,11 @@ def agent_state(pid):
     return None
 
 
-def start():
+def start(binary=None):
+    binary = binary or BIN
     sh(["hc", "run", "--bg", "--name", "ft", "--cwd", os.path.join(H, "repo"), "env",
         "HC_SESSION=" + SESSION, "HERDR_TUIOS_HOME=" + ENV["HERDR_TUIOS_HOME"], "XDG_CONFIG_HOME=" + ENV["XDG_CONFIG_HOME"],
-        "HERDR_TUIOS_KITTY=1", "VISUAL=" + os.path.join(H, "bin", "editor"), "PATH=" + os.path.join(H, "bin") + ":" + os.environ["PATH"], BIN], env=ENV, check=True)
+        "HERDR_TUIOS_KITTY=1", "VISUAL=" + os.path.join(H, "bin", "editor"), "PATH=" + os.path.join(H, "bin") + ":" + os.environ["PATH"], binary], env=ENV, check=True)
     shot(wait="2500ms")
     sock = until(lambda: glob.glob(os.path.join(ENV["HERDR_TUIOS_HOME"], "*.sock")))
     ENV["HERDR_SOCKET_PATH"] = sock[0]
@@ -233,7 +234,13 @@ def run_checks():
     # --- persistence: the client goes away, programs and layout stay ---
     before = sorted((p["pane_id"], p.get("tab_id")) for p in panes())
     stop_client()
+    vf = os.path.join(ENV["HERDR_TUIOS_HOME"], "view.json")  # pretend the last run was 0.1.0
+    v = json.load(open(vf)); v["last_version"] = "0.1.0"; json.dump(v, open(vf, "w"))
     start()
+    scr = shot()
+    check("what's new shows once after the version changed", "what's new in herdr-tuios" in scr and "0.2.0" in scr, scr)
+    shot("<esc>")
+    check("and not again", "what's new" not in shot())
     after = sorted((p["pane_id"], p.get("tab_id")) for p in panes())
     check("layout survives the client restarting", before == after, (before, after))
     scr = shot()
@@ -335,6 +342,32 @@ def run_checks():
     cli("action", "invoke", "layout_switch")  # mine -> herdr (next, wrapping)
     check("layout_switch steps to the next layout", " spaces" in shot().split("\n")[0] and "Changes" not in shot())
     layout("layout.switch", name="herdr")
+
+    # A plugin written in JavaScript (the desktop's mods are JavaScript).
+    cli("plugin", "link", os.path.join(ROOT, "examples/plugins/agents-js"))
+    cli("plugin", "panel", "toggle", "agents-js.panel")
+    scr = until(lambda: (lambda t: t if "Agents (JS)" in t and "claude" in t else None)(shot()), 12)
+    check("JavaScript plugin panel lists the agents", scr, shot())
+    cli("action", "invoke", "command_palette")
+    scr = shot("Agents (JS)")
+    check("JavaScript plugin palette entry", "go to an agent" in scr, scr)
+    shot("<esc>")
+
+    # layout.select: panels docked on one side are a stack; show one.
+    layout("layout.show", id="changes.panel")
+    layout("layout.select", stack="right", child="agents-js.panel")
+    scr = shot()
+    check("layout.select shows one panel of the right-hand stack", "Agents (JS)" in scr and "Changes" not in scr, scr)
+    layout("layout.hide", id="agents-js.panel")
+
+    # app.welcome and app.feedback.
+    api("app.welcome")
+    scr = shot()
+    check("app.welcome shows herdr's welcome", "terminal workspace manager for coding agents" in scr, scr)
+    shot("<enter>", "<sleep300ms>", "<esc>")
+    r = api("app.feedback", message="the tab bar flickers", **{"from": "agent"})
+    draft = (r or {}).get("draft", "")
+    check("app.feedback writes a draft to review and send", draft and "the tab bar flickers" in open(draft).read(), r)
 
     # The core update flow (app.update_core), with the stand-in hc.
     cli("action", "invoke", "update_core")
@@ -532,6 +565,25 @@ def run_checks():
     start()
     check("agent resumed in its pane after the core restarted",
           until(lambda: any(a.get("pane_id") == resume_pane and a.get("agent") == "claude" for a in agents()), 15), agents())
+
+    # --- update herdr-tuios itself: built from a checkout, a newer commit
+    # there, check for updates, update; the UI restarts on the new build. ---
+    src = os.path.join(H, "src")
+    sh(["git", "clone", "-q", ROOT, src], check=True)
+    selfbin = os.path.join(H, "selfbin", "herdr-tuios")
+    p = subprocess.run(["go", "build", "-ldflags", "-X herdr-tuios/internal/ui.SourceDir=" + src, "-o", selfbin, "./cmd/herdr-tuios"], cwd=src, capture_output=True, text=True, timeout=900)
+    check("built from a checkout", p.returncode == 0, p.stderr[-400:])
+    stop_client()
+    start(selfbin)
+    v0 = api("ui.state").get("version", "")
+    sh(["git", "-C", src, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "a newer build"], check=True)
+    new_rev = sh(["git", "-C", src, "rev-parse", "--short=7", "HEAD"]).stdout.strip()
+    cli("action", "invoke", "check_updates")
+    scr = until(lambda: (lambda t: t if "this build is" in t else None)(shot()), 20)
+    check("check for updates finds the newer commit", scr, shot())
+    cli("action", "invoke", "update")
+    v1 = until(lambda: (lambda v: v if new_rev in v else None)(api("ui.state").get("version", "") if os.path.exists(selfbin) else ""), 600) or ""
+    check("update rebuilds and restarts on the new build (terminals kept)", new_rev in v1 and v0 != v1 and len(panes()) >= 2, (v0, v1, new_rev))
 
 
 if __name__ == "__main__":

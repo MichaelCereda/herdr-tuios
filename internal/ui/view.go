@@ -18,6 +18,7 @@ type viewState struct {
 	Collapsed        map[string]bool   `json:"collapsed"`
 	Settled          map[string]bool   `json:"settled,omitempty"` // tabs put away on this screen
 	Layout           string            `json:"layout,omitempty"`  // the layout shown (layouts.go)
+	LastVersion      string            `json:"last_version,omitempty"` // for what's new
 	SidebarHidden    bool              `json:"sidebar_hidden,omitempty"`
 	TabBar           string            `json:"tab_bar,omitempty"`     // top | bottom | hidden ("" = config)
 	PanelSizes       map[string]string `json:"panel_sizes,omitempty"` // plugin panel → size

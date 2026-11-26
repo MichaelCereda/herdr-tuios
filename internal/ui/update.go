@@ -55,6 +55,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.statusText = append(m.statusText, "")
 		}
 		m.statusText[msg.idx] = msg.text
+	case updateMsg:
+		m.onUpdate(msg)
+	case restartMsg:
+		return m, tea.Quit
 	case machineAddedMsg:
 		m.onMachineAdded(msg)
 	case toastMsg:

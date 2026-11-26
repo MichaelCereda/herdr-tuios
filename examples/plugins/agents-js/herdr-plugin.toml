@@ -1,0 +1,17 @@
+id = "agents-js"
+name = "Agents (JS)"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "A plugin written in JavaScript (node): an agents panel, a palette entry with a dialog. The desktop app's mods are JavaScript too; here a plugin is any program, and it talks to herdr-tuios through its CLI."
+
+[[panels]]
+id = "panel"
+title = "Agents (JS)"
+place = "right"
+size = 34
+command = ["node", "./panel.js"]
+
+[[palette]]
+id = "focus"
+title = "Agents (JS): go to an agent"
+command = ["node", "./focus.js"]

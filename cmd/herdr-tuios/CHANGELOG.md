@@ -1,0 +1,27 @@
+## 0.2.0 (2026-11-26)
+
+- The desktop app's features: pinned agents, mark unread, sub-agents under
+  their parent with peek / keep as tab / park, settled tabs, select all,
+  ctrl+click on a terminal address, the New menu (start an installed
+  agent), space.new / tab.new with a program and its first message.
+- Layouts: herdr, terminals, focus and your own
+  (~/.config/herdr-tuios/layouts/*.toml), with the desktop's layout.*
+  commands.
+- Machines dialog, add a machine over ssh; a space on a remote machine
+  starts in its home.
+- Drag to reorder spaces and tabs, as herdr does.
+- herdr's first-run welcome; update herdr-core; check for updates, update
+  and restart, what's new, feedback drafts; window and font size commands
+  for terminals that take them.
+- Plugins can be written in JavaScript (examples/plugins/agents-js).
+
+## 0.1.0 (2026-11-24)
+
+- herdr-tui on herdr-core and tuios: spaces, tabs, splits, the sidebar,
+  agents and their states, notifications, copy mode, worktrees, popups,
+  several machines, kitty graphics.
+- herdr's socket API and CLI: herdr's own CLI, plugins and integrations
+  drive herdr-tuios.
+- Plugins: herdr's manifest, plus panels, palette entries, keys, dialogs
+  and a store kept in herdr-core.
+- The desktop app's shared layout document, done/seen and themes.

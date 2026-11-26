@@ -117,8 +117,13 @@ func (m *Model) globalMenu(x, y int) {
 		{label: "settings", badge: m.menuAttention(), run: func() tea.Cmd { return m.action("settings", 0) }},
 		{label: "keybinds", run: func() tea.Cmd { return m.action("help", 0) }},
 		{label: "reload config", run: func() tea.Cmd { return m.action("reload_config", 0) }},
-		{label: "detach", run: func() tea.Cmd { return m.action("detach", 0) }},
 	}
+	if m.updateReady { // herdr's "update ready" item
+		items = append(items, menuItem{label: "update ready", run: func() tea.Cmd { return m.action("update", 0) }})
+	}
+	items = append(items, []menuItem{
+		{label: "detach", run: func() tea.Cmd { return m.action("detach", 0) }},
+	}...)
 	// Anchored on herdr's launcher: the footer's right edge, opening upwards.
 	m.overlay = &menuOverlay{items: items, x: g.sidebarW - 1, y: g.menu.y, global: true}
 }

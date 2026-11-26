@@ -3,3 +3,4 @@
 *.test
 /.dev/
 __pycache__/
+/hcshot
