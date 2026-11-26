@@ -29,6 +29,11 @@ go build -o herdr-tuios ./cmd/herdr-tuios
 Needs herdr-core installed (`hc` on PATH, or `HERDR_TUIOS_HC=/path/to/hc`).
 `ctrl+b q` detaches; run it again to come back.
 
+`tools/install.sh` builds into `~/.local/bin` and records this checkout, so
+**check for updates** / **update** (palette, or herdr's "update ready" in the
+global menu) can pull, rebuild and restart the UI; terminals keep running.
+After an update, **what's new** shows the changelog once.
+
 ## Keys
 
 herdr's defaults, prefix `ctrl+b`:
@@ -145,6 +150,9 @@ Every desktop command, mod and setting, mapped one by one:
 | drag to reorder spaces and tabs | screens (against herdr) |
 | layouts: `herdr`, `terminals`, `focus` and your own (`~/.config/herdr-tuios/layouts/*.toml`): sidebar, tab bar, plugin panels; `layout.*` commands | e2e, unit |
 | the desktop's Files panel (`examples/plugins/files`), core update (`update_core`) | e2e |
+| plugins in JavaScript (`examples/plugins/agents-js`), the desktop's win98 / atom-one-dark themes | e2e |
+| what's new, check for updates, update and restart, feedback drafts, welcome | e2e |
+| window minimize / maximize, font size, hide others / show all (sent to the host terminal / macOS) | unit |
 
 ### Checked side by side with herdr-tui
 

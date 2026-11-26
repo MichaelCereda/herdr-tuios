@@ -118,8 +118,8 @@ func (m *Model) desktopAction(name string) (tea.Cmd, bool) {
 		m.overlay = newAddMachine(m)
 	case "update_core":
 		if s, tb := m.space(), m.tab(); s != nil && tb != nil {
-			hcBin, err := exec.LookPath("hc") // the hc this app runs on
-			if err != nil {
+			hcBin := hc.Binary() // the hc this app runs on
+			if hcBin == "" {
 				m.flash("hc not found")
 				return nil, true
 			}
