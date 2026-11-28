@@ -38,6 +38,8 @@ type geometry struct {
 	dividers   []doc.Divider
 	spaceRows  []hit
 	agentRows  []hit
+	spacesBody doc.Rect // the scrollable spaces list
+	agentsBody doc.Rect // the scrollable agents list
 	tabHits    []hit
 	plusTab    hit
 	newSpace   hit
@@ -236,6 +238,7 @@ func (m *Model) View() tea.View {
 	}
 	if m.overlay != nil {
 		m.overlayCursor = nil
+		m.omouse = overlayMouse{}
 		m.overlay.draw(m, buf)
 		cursor = m.overlayCursor
 	}
@@ -312,23 +315,40 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	lastMachine := ""
 	spaceRowsCfg := parseRows(m.cfg.UI.Sidebar.Spaces.Rows, defaultSpaceRows)
 	spaceList := m.sidebarSpaces()
+	// herdr's workspace body: below the header, above the footer; a ▕
+	// scrollbar in its last column when the spaces don't fit.
+	bodyEnd := split - 1
+	g.spacesBody = doc.Rect{X: 0, Y: 2, W: sw, H: bodyEnd - 2}
+	g.spaceRows = g.spaceRows[:0]
+	fullW := sw
+	if m.spaceScroll > 0 || m.spacesMore { // the last draw's answer: rows narrow by the bar
+		sw--
+	}
+	m.spaceScroll = min(m.spaceScroll, max(len(spaceList)-1, 0))
+	activeAt := -1
+	for i, r := range spaceList {
+		if r.s.ID == m.view.Active {
+			activeAt = i
+		}
+	}
+	reveal := m.view.Active != m.spaceRevealed
+	if reveal && activeAt >= 0 && activeAt < m.spaceScroll {
+		m.spaceScroll = activeAt
+	}
+	more, drawnTo := false, -1
 	for i, row := range spaceList {
 		s := row.s
-		if y >= split-2 {
-			break
+		if i < m.spaceScroll {
+			continue
 		}
+		header := ""
 		if mach := m.machineOf(s.ID); mach != lastMachine {
 			lastMachine = mach
-			label := "◆ " + mach
+			header = "◆ " + mach
 			for _, mi := range m.machines {
 				if mi.Name == mach && mi.State != "" && mi.State != "connected" {
-					label += " · " + mi.State
+					header += " · " + mi.State
 				}
-			}
-			text(buf, 1, y, sw-2, label, uv.Style{Fg: th.Accent, Bg: bg})
-			y++
-			if y >= split-2 {
-				break
 			}
 		}
 		active := s.ID == m.view.Active
@@ -384,6 +404,19 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 				return "   │    "
 			}
 		}
+		h := max(len(shownRows(spaceRowsCfg, vals)), 1)
+		if header != "" {
+			h++
+		}
+		if y+h > bodyEnd {
+			more = true
+			break
+		}
+		drawnTo = i
+		if header != "" {
+			text(buf, 1, y, sw-2, header, uv.Style{Fg: th.Accent, Bg: bg})
+			y++
+		}
 		if active {
 			fill(buf, uv.Rect(0, y, sw, max(len(shownRows(spaceRowsCfg, vals)), 1)), rowBg)
 		}
@@ -404,6 +437,21 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		}
 		y += lines
 	}
+	m.spacesMore = more
+	if reveal && activeAt > drawnTo && more { // herdr reveals the focused space when it changes
+		m.spaceScroll++
+		m.spacesMore = true
+		fill(buf, uv.Rect(0, 2, fullW, bodyEnd-2), bg)
+		m.drawSidebar(buf)
+		return
+	}
+	m.spaceRevealed = m.view.Active
+	if m.spaceScroll > 0 || more {
+		below := len(spaceList) - 1 - drawnTo
+		herdrScrollbar(buf, fullW-1, 2, bodyEnd-2, m.spaceScroll+below, below, "▕", "▕",
+			uv.Style{Fg: th.SurfaceDim, Bg: bg}, uv.Style{Fg: th.Overlay0, Bg: bg})
+	}
+	sw = fullW
 	// Footer of the spaces block.
 	text(buf, 0, split-1, 4, " new", muted)
 	g.newSpace = hit{0, 5, split - 1, "new"}
@@ -425,8 +473,21 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	g.sortToggle = hit{sw - 9, sw, split + 1, "sort"}
 	y = split + 3
 	lastSpace := ""
-	for _, a := range m.agentList() {
-		if y >= m.height-1 {
+	agentEnd := m.height - 1
+	g.agentsBody = doc.Rect{X: 0, Y: y, W: sw, H: agentEnd - y}
+	agents := m.agentList()
+	m.agentScroll = min(m.agentScroll, max(len(agents)-1, 0))
+	aw := sw
+	if m.agentScroll > 0 || m.agentsMore {
+		sw--
+	}
+	amore, adrawn := false, -1
+	for ai, a := range agents {
+		if ai < m.agentScroll {
+			continue
+		}
+		if y >= agentEnd {
+			amore = true
 			break
 		}
 		sp, tb, n := m.doc.FindTerminal(a.Address)
@@ -485,6 +546,11 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 		for k, v := range m.meta[a.Address] {
 			vals["$"+k] = cell{v, uv.Style{Fg: th.Overlay0}}
 		}
+		if y+max(len(shownRows(rows, vals)), 1) > agentEnd {
+			amore = true
+			break
+		}
+		adrawn = ai
 		if focused {
 			fill(buf, uv.Rect(0, y, sw, max(len(shownRows(rows, vals)), 1)), rowBg)
 		}
@@ -512,6 +578,13 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			y++
 		}
 	}
+	m.agentsMore = amore
+	if m.agentScroll > 0 || amore {
+		below := len(agents) - 1 - adrawn
+		herdrScrollbar(buf, aw-1, g.agentsBody.Y, g.agentsBody.H, m.agentScroll+below, below, "▕", "▕",
+			uv.Style{Fg: th.SurfaceDim, Bg: bg}, uv.Style{Fg: th.Overlay0, Bg: bg})
+	}
+	sw = aw
 	text(buf, sw-1, m.height-1, 1, "«", muted)
 	g.collapse = hit{sw - 2, sw, m.height - 1, "collapse"}
 }

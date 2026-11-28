@@ -87,35 +87,41 @@ type Model struct {
 	// Last frame's geometry, for the mouse.
 	geo geometry
 
-	redrawPending    atomic.Bool
-	copy             *copyState
-	sel              *selection
-	lastFocus        map[string]string // tab id → previous focused pane id
-	statusText       []string
-	quitting         bool
-	detachOnly       bool
-	notified         map[string]string // terminal → last notified state
-	popup            *popupPane
-	panels           map[string]*panelState
-	panelFocus       string
-	closing          map[string]bool              // terminals being closed: never adopt them back
-	seq              uint64                       // last applied event sequence number
-	meta             map[string]map[string]string // pane or space id → reported tokens
-	detected         map[string]*detected         // screen-read agent states
-	reported         map[string]*reportedAgent    // states reported over the API (herdr integrations)
-	agentView        *agentView                   // agent.view.set
-	titleOverride    string                       // client.window_title.set
-	pendingEnv       map[string]string            // environment for the next terminal started
-	attention        bool                         // the menu has something new (integration updates)
-	attnChecked      time.Time
-	hostFg, hostBg   string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
-	overlayCursor    *tea.Cursor
-	seenSent         map[string]uint64 // terminal → the turn this screen last wrote herdr.seen for
-	updateReady      bool              // a newer build is in the source checkout
-	restartRequested bool              // exec the updated binary after exiting
-	maximized        bool
-	mobileScroll     int
-	mobileCmd        tea.Cmd
+	redrawPending  atomic.Bool
+	copy           *copyState
+	sel            *selection
+	lastFocus      map[string]string // tab id → previous focused pane id
+	statusText     []string
+	quitting       bool
+	detachOnly     bool
+	notified       map[string]string // terminal → last notified state
+	popup          *popupPane
+	panels         map[string]*panelState
+	panelFocus     string
+	closing        map[string]bool              // terminals being closed: never adopt them back
+	seq            uint64                       // last applied event sequence number
+	meta           map[string]map[string]string // pane or space id → reported tokens
+	detected       map[string]*detected         // screen-read agent states
+	reported       map[string]*reportedAgent    // states reported over the API (herdr integrations)
+	agentView      *agentView                   // agent.view.set
+	titleOverride  string                       // client.window_title.set
+	pendingEnv     map[string]string            // environment for the next terminal started
+	attention      bool                         // the menu has something new (integration updates)
+	attnChecked    time.Time
+	hostFg, hostBg string // the outer terminal's colours, passed to programs (OSC 10/11 answers)
+	overlayCursor  *tea.Cursor
+	omouse         overlayMouse // what the overlay on screen made clickable
+	// The sidebar lists scroll as herdr's: entries skipped at the top,
+	// whether more are below (from the last draw), the space last revealed.
+	spaceScroll, agentScroll int
+	spacesMore, agentsMore   bool
+	spaceRevealed            string
+	seenSent                 map[string]uint64 // terminal → the turn this screen last wrote herdr.seen for
+	updateReady              bool              // a newer build is in the source checkout
+	restartRequested         bool              // exec the updated binary after exiting
+	maximized                bool
+	mobileScroll             int
+	mobileCmd                tea.Cmd
 }
 
 // New connects to the core and loads state.

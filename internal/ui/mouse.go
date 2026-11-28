@@ -57,10 +57,17 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		if mo2, ok := m.overlay.(*menuOverlay); ok && isClick {
 			return mo2.click(m, x, y)
 		}
-		if isClick && mo.Button == tea.MouseLeft {
-			m.overlay = nil
+		wheel := 0
+		if isWheel {
+			wheel = map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[mo.Button]
 		}
-		return nil
+		if l, ok := m.overlay.(*list); ok {
+			if wheel != 0 {
+				l.sel = clampSel(l.sel, wheel/3, len(l.shown))
+			}
+			return nil
+		}
+		return m.mouseOverlay(x, y, isClick && mo.Button == tea.MouseLeft, wheel)
 	}
 	if m.popup != nil {
 		return m.popupMouse(msg)
@@ -74,6 +81,19 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 	}
 	if isClick && x >= g.sidebarW {
 		m.panelFocus = ""
+	}
+	if isWheel && x < g.sidebarW-1 && !g.compact { // herdr: one entry per notch
+		d := map[tea.MouseButton]int{tea.MouseWheelUp: -1, tea.MouseWheelDown: 1}[mo.Button]
+		switch {
+		case inRect(g.spacesBody, x, y) && (d < 0 || m.spacesMore):
+			m.spaceScroll = max(m.spaceScroll+d, 0)
+			return nil
+		case inRect(g.agentsBody, x, y) && (d < 0 || m.agentsMore):
+			m.agentScroll = max(m.agentScroll+d, 0)
+			return nil
+		case inRect(g.spacesBody, x, y) || inRect(g.agentsBody, x, y):
+			return nil
+		}
 	}
 
 	// Sidebar edge drag.

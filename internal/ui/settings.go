@@ -7,6 +7,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
 )
 
 // settingsOverlay is herdr's settings (client/shell/settings_overlay.rs):
@@ -202,6 +204,7 @@ func (o *settingsOverlay) draw(m *Model, buf uv.Screen) {
 			st = uv.Style{Fg: th.AccentForeground(), Bg: th.Accent, Attrs: uv.AttrBold}
 		}
 		w := text(buf, x, i.Y+1, i.X+i.W-x, label, st)
+		m.hitArea(doc.Rect{X: x, Y: i.Y + 1, W: w, H: 1}, func() tea.Cmd { o.sec = n; o.jump(m); return nil })
 		if badge && n != o.sec {
 			text(buf, x+1, i.Y+1, 2, "● ", uv.Style{Fg: th.Accent, Bg: bg, Attrs: uv.AttrBold})
 		}
@@ -218,7 +221,9 @@ func (o *settingsOverlay) draw(m *Model, buf uv.Screen) {
 		top := max(0, o.sel-(ch-1))
 		for n := top; n < len(names) && n-top < ch; n++ {
 			m.choice(buf, cx, cy+n-top, cw, names[n], n == o.sel, names[n] == m.theme.Name)
+			m.hitArea(doc.Rect{X: cx, Y: cy + n - top, W: cw, H: 1}, func() tea.Cmd { o.sel = n; return nil })
 		}
+		m.onWheel(func(d int) { o.sel = clampSel(o.sel, d/3, len(names)) })
 	case "integrations":
 		text(buf, cx, cy, cw, "agent integrations", uv.Style{Fg: th.Text, Bg: bg, Attrs: uv.AttrBold})
 		text(buf, cx, cy+1, cw, "enable session restore and, where supported, direct status updates", uv.Style{Fg: th.Overlay1, Bg: bg})
@@ -263,6 +268,8 @@ func (o *settingsOverlay) draw(m *Model, buf uv.Screen) {
 				break
 			}
 			m.choice(buf, cx, y, cw, l, n == o.sel, false)
+			// herdr applies these choices on click (theme waits for apply)
+			m.hitArea(doc.Rect{X: cx, Y: y, W: cw, H: 1}, func() tea.Cmd { o.sel = n; o.apply(m); return nil })
 		}
 	}
 	text(buf, i.X, i.Y+i.H-2, i.W, " ↑↓ select  tab section", uv.Style{Fg: th.Overlay1, Bg: bg})
@@ -294,6 +301,7 @@ func (o *settingsOverlay) draw(m *Model, buf uv.Screen) {
 		}
 		lw := ansi.StringWidth(l)
 		text(buf, bx+max(ws[n]-lw, 0)/2, i.Y+i.H-1, min(lw, ws[n]), l, st) // clipped to the button, as herdr
+		m.keyHit(doc.Rect{X: bx, Y: i.Y + i.H - 1, W: ws[n], H: 1}, l)
 		bx += ws[n] + 2
 	}
 }

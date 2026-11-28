@@ -132,6 +132,7 @@ func (m *Model) buttonRow(buf uv.Screen, in doc.Rect, y int, labels []string, ws
 		}
 		lw := ansi.StringWidth(l)
 		text(buf, x+(ws[n]-lw)/2, y, lw, l, st)
+		m.keyHit(doc.Rect{X: x, Y: y, W: ws[n], H: 1}, l)
 		x += ws[n] + 2
 	}
 }
@@ -355,6 +356,14 @@ func (o *worktreeOpen) draw(m *Model, buf uv.Screen) {
 		text(buf, i.X, i.Y+1, i.W, " / filter worktrees", uv.Style{Fg: th.Overlay0, Bg: bg})
 	}
 	textRight(buf, i.X+i.W, i.Y+1, i.W, count, uv.Style{Fg: th.Overlay0, Bg: bg})
+	m.hitArea(doc.Rect{X: i.X, Y: i.Y + 1, W: i.W, H: 1}, func() tea.Cmd { o.searching = true; return nil })
+	m.onWheel(func(d int) { // herdr: one checkout per notch
+		if d > 0 {
+			o.move(1)
+		} else {
+			o.move(-1)
+		}
+	})
 	text(buf, i.X, i.Y+2, i.W, strings.Repeat("─", i.W), uv.Style{Fg: th.Surface1, Bg: bg})
 	body := doc.Rect{X: i.X, Y: i.Y + 3, W: i.W, H: i.H - 6}
 	visible := max(body.H/2, 1)
@@ -368,6 +377,11 @@ func (o *worktreeOpen) draw(m *Model, buf uv.Screen) {
 	for v := 0; v < visible && start+v < len(f); v++ {
 		w := o.entries[f[start+v]]
 		y := body.Y + v*2
+		idx := f[start+v]
+		m.hitArea(doc.Rect{X: body.X, Y: y, W: body.W, H: 2}, func() tea.Cmd {
+			o.sel = idx
+			return o.key(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+		})
 		st := uv.Style{Fg: th.Text, Bg: bg}
 		if f[start+v] == o.sel {
 			st = uv.Style{Fg: th.AccentForeground(), Bg: th.Accent}

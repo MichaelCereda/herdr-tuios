@@ -1,4 +1,4 @@
-## 0.2.0 (2026-11-26)
+## 0.2.0 (2026-11-28)
 
 - The desktop app's features: pinned agents, mark unread, sub-agents under
   their parent with peek / keep as tab / park, settled tabs, select all,
@@ -15,6 +15,11 @@
   and restart, what's new, feedback drafts; window and font size commands
   for terminals that take them.
 - Plugins can be written in JavaScript (examples/plugins/agents-js).
+- The mouse works in every dialog, as in herdr: settings tabs and choices,
+  buttons, go to, keybinds, worktree pickers, confirmations; the wheel
+  scrolls them; a click outside closes them.
+- The sidebar's spaces and agents lists scroll (wheel, ▕ scrollbar) when
+  they don't fit, and the focused space is kept in view.
 - Install with one line (install.sh, from GitHub releases); a release
   build checks for and installs updates from there.
 

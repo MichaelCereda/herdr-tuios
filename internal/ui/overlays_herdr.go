@@ -34,6 +34,7 @@ func (m *Model) panel(buf uv.Screen, r doc.Rect) doc.Rect {
 		}
 	}
 	box(buf, r, uv.Style{Fg: th.Accent, Bg: th.PanelBg})
+	m.omouse.box = r
 	return doc.Rect{X: r.X + 1, Y: r.Y + 1, W: r.W - 2, H: r.H - 2}
 }
 
@@ -46,6 +47,7 @@ func (m *Model) button(buf uv.Screen, x, y, w int, label string) {
 	}
 	lw := ansi.StringWidth(label)
 	text(buf, x+(w-lw)/2, y, lw, label, st)
+	m.keyHit(doc.Rect{X: x, Y: y, W: w, H: 1}, label)
 }
 
 // --- keybinds ---
@@ -206,6 +208,8 @@ func (o *helpOverlay) draw(m *Model, buf uv.Screen) {
 	} else {
 		text(buf, i.X, i.Y+1, i.W, " / press / to filter by command or shortcut", uv.Style{Fg: th.Overlay0, Bg: bg})
 	}
+	m.hitArea(doc.Rect{X: i.X, Y: i.Y + 1, W: i.W, H: 1}, func() tea.Cmd { o.searching = true; return nil })
+	m.onWheel(func(d int) { o.scroll = max(o.scroll+d, 0) })
 	body := doc.Rect{X: i.X, Y: i.Y + 3, W: i.W, H: i.H - 5}
 	lines, kw := o.lines(m)
 	if len(lines) == 0 {
@@ -502,6 +506,8 @@ func (o *navOverlay) draw(m *Model, buf uv.Screen) {
 		m.overlayCursor = tea.NewCursor(i.X+3+ansi.StringWidth(string(o.query.r[:o.query.pos])), i.Y)
 	}
 	textRight(buf, i.X+i.W, i.Y, i.W, count, uv.Style{Fg: th.Overlay0, Bg: bg})
+	m.hitArea(doc.Rect{X: i.X, Y: i.Y, W: i.W, H: 1}, func() tea.Cmd { o.searching, o.filter = true, ""; return nil })
+	m.onWheel(func(d int) { o.sel = clampSel(o.sel, d, len(rows)) })
 	text(buf, i.X, i.Y+1, i.W, strings.Repeat("─", i.W), uv.Style{Fg: th.Surface1, Bg: bg})
 	body := doc.Rect{X: i.X, Y: i.Y + 2, W: i.W, H: i.H - 5}
 	if len(rows) == 0 {
@@ -519,6 +525,7 @@ func (o *navOverlay) draw(m *Model, buf uv.Screen) {
 	for ix := o.scroll; ix < len(rows) && ix-o.scroll < body.H; ix++ {
 		r := rows[ix]
 		y := body.Y + ix - o.scroll
+		m.hitArea(doc.Rect{X: body.X, Y: y, W: rw, H: 1}, func() tea.Cmd { o.sel = ix; return o.open(m, rows) })
 		st := uv.Style{Fg: th.Text, Bg: bg}
 		if ix == o.sel {
 			st = uv.Style{Fg: th.AccentForeground(), Bg: th.Accent, Attrs: uv.AttrBold}

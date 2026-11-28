@@ -30,6 +30,7 @@ func (m *Model) modal(buf uv.Screen, w, h int, title string, at *[2]int) doc.Rec
 	}
 	fill(buf, uv.Rect(x, y, w, h), th.SidebarBg)
 	box(buf, doc.Rect{X: x, Y: y, W: w, H: h}, uv.Style{Fg: th.Accent, Bg: th.SidebarBg})
+	m.omouse.box = doc.Rect{X: x, Y: y, W: w, H: h}
 	if title != "" {
 		text(buf, x+2, y, w-4, " "+title+" ", uv.Style{Fg: th.Text, Bg: th.SidebarBg, Attrs: uv.AttrBold})
 	}
@@ -196,6 +197,7 @@ func (p *prompt) draw(m *Model, buf uv.Screen) {
 		}
 		lw := ansi.StringWidth(b)
 		text(buf, x+(ws[n]-lw)/2, y, lw, b, st)
+		m.keyHit(doc.Rect{X: x, Y: y, W: ws[n], H: 1}, b)
 		x += ws[n] + gap
 	}
 }
@@ -234,7 +236,11 @@ func (c *confirm) draw(m *Model, buf uv.Screen) {
 	r := m.modal(buf, max(w, 36), 6, "Confirm", nil)
 	text(buf, r.X, r.Y+1, r.W, c.title, uv.Style{Fg: th.Text, Bg: th.SidebarBg, Attrs: uv.AttrBold})
 	text(buf, r.X, r.Y+2, r.W, c.detail, uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
-	textRight(buf, r.X+r.W, r.Y+r.H, r.W, " y/enter yes · n/esc no ", uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
+	const yes, no = " y/enter yes ", "· n/esc no "
+	textRight(buf, r.X+r.W, r.Y+r.H, r.W, yes+no, uv.Style{Fg: th.Overlay0, Bg: th.SidebarBg})
+	nx := r.X + r.W - ansi.StringWidth(no)
+	m.keyHit(doc.Rect{X: nx - ansi.StringWidth(yes), Y: r.Y + r.H, W: ansi.StringWidth(yes), H: 1}, yes)
+	m.keyHit(doc.Rect{X: nx, Y: r.Y + r.H, W: ansi.StringWidth(no), H: 1}, "esc")
 }
 
 // --- lists: help, goto, palette, menus, pickers ---

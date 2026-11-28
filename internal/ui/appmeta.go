@@ -160,6 +160,7 @@ func (o *textOverlay) draw(m *Model, buf uv.Screen) {
 		rows = append(rows, wordWrap(runesOf(" "+l, st), i.W-1)...)
 	}
 	body := i.H - 3
+	m.onWheel(func(d int) { o.scroll = max(o.scroll+d, 0) })
 	o.scroll = min(o.scroll, max(len(rows)-body, 0))
 	for n := 0; n < body && n+o.scroll < len(rows); n++ {
 		for x, c := range rows[n+o.scroll] {
