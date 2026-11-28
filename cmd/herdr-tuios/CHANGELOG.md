@@ -1,3 +1,8 @@
+## 0.2.1 (2026-11-28)
+
+- Add a machine is also in the New… menu; the README has a section on
+  working with other machines.
+
 ## 0.2.0 (2026-11-28)
 
 - The desktop app's features: pinned agents, mark unread, sub-agents under

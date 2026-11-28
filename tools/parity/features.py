@@ -473,7 +473,7 @@ def run_checks():
     # The desktop's New menu and tab.new with an agent and its first message.
     cli("action", "invoke", "new_menu")
     scr = shot()
-    check("New menu: terminal, installed agents, space, worktrees", all(k in scr for k in ("Terminal", "Start Claude Code", "New space", "New worktree")), scr)
+    check("New menu: terminal, installed agents, space, worktrees, machine", all(k in scr for k in ("Terminal", "Start Claude Code", "New space", "New worktree", "Add a machine")), scr)
     shot("<esc>")
     r = api("tab.new", name="tasked", argv=["sh", "-c", "read l; echo got:$l; sleep 60"], task="hello-task")
     tp = ((r.get("root_pane") or {}).get("pane_id")) if isinstance(r, dict) else None

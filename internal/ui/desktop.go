@@ -35,7 +35,7 @@ var desktopActionTitles = map[string]string{
 	"machines":        "Machines",
 	"add_machine":     "Add a machine (ssh)",
 	"update_core":     "Update herdr-core",
-	"new_menu":        "New… (terminal, agent, space, worktree)",
+	"new_menu":        "New… (terminal, agent, space, worktree, machine)",
 	"layout_switch":   "Next layout (herdr, terminals, focus, yours)",
 	"whats_new":       "What's new",
 	"check_updates":   "Check for updates",
@@ -684,7 +684,8 @@ func newMenu(m *Model) overlay {
 	items = append(items,
 		item{label: "New space", right: m.keys.keySpec("new_workspace"), run: func() tea.Cmd { m.newSpaceHere(""); return nil }},
 		item{label: "New worktree…", run: func() tea.Cmd { return m.action("new_worktree", 0) }},
-		item{label: "Open worktree…", run: func() tea.Cmd { return m.action("open_worktree", 0) }})
+		item{label: "Open worktree…", run: func() tea.Cmd { return m.action("open_worktree", 0) }},
+		item{label: "Add a machine…", run: func() tea.Cmd { m.overlay = newAddMachine(m); return nil }})
 	return newList("New", items)
 }
 

@@ -18,6 +18,10 @@ whatever terminal you already use. Underneath it is different:
 - **tuios is the toolkit.** Each pane is a `tuios.dev/vt` emulator; key
   encoding (kitty keyboard, modifyOtherKeys, legacy) comes from tuios, and
   `tuios.dev/harness` reads the state of agents that don't report it.
+- **Your other machines in the same sidebar.** Add a VPS, a Mac mini or a
+  box at home over ssh (from your `~/.ssh/config` or `user@host`); its
+  spaces and agents show next to yours and keep running while your laptop
+  sleeps.
 - **Plugins like the desktop's mods.** herdr plugins run unchanged, plus
   docked panels, palette entries, key bindings, dialogs and storage.
 
@@ -58,11 +62,23 @@ global menu) fetch the latest release, or, for a build from
 restarts and terminals keep running. After an update, **what's new** shows
 the changelog once.
 
-**Other machines**: palette → *Add a machine*: the hosts in your
-`~/.ssh/config` to pick from, or type `user@host`. A host that needs an
-answer (a password, a new host key, installing herdr-core there) opens a
-terminal running `hc machine add` to answer it in. Its spaces then show in
-the sidebar under its name; *Machines* lists and removes them.
+## Other machines
+
+Add machines and work on them from the same sidebar, as in the desktop app:
+
+- **Add a machine**: palette (`ctrl+b :`) → *Add a machine*, or *New…* →
+  *Add a machine…*. Pick a host from your `~/.ssh/config` (its `Include`s
+  too) or type how ssh reaches it: `box`, `user@10.0.0.7`,
+  `user@10.0.0.7:2222`.
+- A host that needs an answer (a password, a new host key, installing
+  herdr-core there) opens a terminal running `hc machine add` so you can
+  answer it. A Mac gets a note to give herdr-core Full Disk Access; a Linux
+  box that ends programs at logout gets the `loginctl enable-linger` line.
+- Its spaces show in the sidebar under `◆ <name>`; new spaces there start
+  in its home. *Machines* (palette) lists and removes them; the programs
+  keep running there.
+- Also from a shell: `hc machine add box`, or run the whole UI against a
+  remote core with `herdr-tuios --remote box`.
 
 ## Keys
 
