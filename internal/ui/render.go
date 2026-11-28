@@ -13,10 +13,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/rivo/uniseg"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/hc"
-	"herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
 )
 
 type hit struct {

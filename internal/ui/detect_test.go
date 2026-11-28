@@ -3,10 +3,10 @@ package ui
 import (
 	"testing"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/hc"
-	"herdr-tuios/internal/plugin"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/plugin"
 )
 
 func TestHarnessIdentifiesAndClassifies(t *testing.T) {

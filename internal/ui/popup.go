@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
 )
 
 // popupPane is a session-modal terminal over the layout (herdr's popups).

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 func main() {

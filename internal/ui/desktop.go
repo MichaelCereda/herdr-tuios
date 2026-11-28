@@ -6,8 +6,12 @@ package ui
 // settled tabs, select all, machines, core update.
 
 import (
+	"encoding/base64"
+	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -16,8 +20,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 var desktopActionTitles = map[string]string{
@@ -368,17 +372,47 @@ func newMachines(m *Model) overlay {
 	return newList("Machines", items)
 }
 
+// newAddMachine is the desktop's machine-add: the Hosts in ~/.ssh/config
+// (and the files it includes) to pick from, or a typed target. Hosts that
+// need an answer (a password, a new host key, installing herdr-core there)
+// get a terminal running `hc machine add` to answer it in.
 func newAddMachine(m *Model) overlay {
-	return newPrompt("add machine (how ssh reaches it: host, user@ip, user@ip:port)", "", func(target string) {
-		if target == "" {
-			return
+	m.loadMachines()
+	home, _ := os.UserHomeDir()
+	var items []item
+	for _, h := range sshHosts(filepath.Join(home, ".ssh", "config"), nil, 0) {
+		if m.machineAdded(h.alias) {
+			continue
 		}
-		m.flash("adding " + target + "…")
-		go func() {
-			err := m.core.Call("machine.add", map[string]any{"target": target}, nil)
-			m.post(machineAddedMsg{target, err})
-		}()
-	})
+		alias := h.alias
+		items = append(items, item{label: alias, right: strings.Trim(h.user+"@"+h.hostname, "@"), run: func() tea.Cmd { m.addMachine(alias); return nil }})
+	}
+	items = append(items, item{label: "Type how ssh reaches it…", run: func() tea.Cmd {
+		m.overlay = newPrompt("add machine (how ssh reaches it: host, user@ip, user@ip:port)", "", m.addMachine)
+		return nil
+	}})
+	return newList("Add a machine (ssh)", items)
+}
+
+func (m *Model) machineAdded(target string) bool {
+	for _, mc := range m.machines {
+		if mc.Target == target || mc.Name == target || mc.Host == target {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Model) addMachine(target string) {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return
+	}
+	m.flash("adding " + target + "…")
+	go func() {
+		err := m.core.Call("machine.add", map[string]any{"target": target}, nil)
+		m.post(machineAddedMsg{target, err})
+	}()
 }
 
 type machineAddedMsg struct {
@@ -386,18 +420,84 @@ type machineAddedMsg struct {
 	err    error
 }
 
+var needsAnswerRe = regexp.MustCompile(`(?i)password|passphrase|host key|permission denied|login|not installed|too old`)
+
+// needsAnswer: adding stopped on something a person has to answer.
+func needsAnswer(err error) bool {
+	var e *hc.RPCError
+	if errors.As(err, &e) {
+		switch e.Data.Kind {
+		case "hc_missing", "incompatible", "login_needed", "auth_failed", "host_key":
+			return true
+		}
+	}
+	return needsAnswerRe.MatchString(err.Error())
+}
+
 func (m *Model) onMachineAdded(msg machineAddedMsg) {
+	if msg.err != nil && needsAnswer(msg.err) {
+		s, tb := m.space(), m.tab()
+		if s != nil && tb != nil {
+			addr, err := m.runTerminal(s, tb, []string{hc.Binary(), "machine", "add", msg.target}, "", map[string]string{"herdr.space": "", "herdr.tab": ""})
+			if err == nil {
+				m.openPopup(addr, "80%", "60%", "add "+msg.target+": answer here", true)
+				m.popup.onClose = func() {
+					m.loadMachines()
+					if m.machineAdded(msg.target) {
+						m.machineReady(msg.target)
+					}
+				}
+				return
+			}
+		}
+	}
 	if msg.err != nil {
 		m.flash("machine " + msg.target + ": " + msg.err.Error())
 		return
 	}
 	m.loadMachines()
+	m.machineReady(msg.target)
+}
+
+// machineReady loads a new machine's spaces and says what it still needs:
+// a Mac asks on its own screen before agents read Desktop / Documents /
+// Downloads; a Linux box without linger ends programs at logout.
+func (m *Model) machineReady(target string) {
 	for _, n := range m.machineNames() {
 		if n != "" {
 			m.fetchDocAsync(n)
 		}
 	}
-	m.flash("machine added: " + msg.target)
+	var mc machineInfo
+	for _, x := range m.machines {
+		if x.Target == target || x.Name == target || x.Host == target {
+			mc = x
+		}
+	}
+	var notes []string
+	if mc.KeepsRunning != nil && !*mc.KeepsRunning {
+		notes = append(notes, "## Agents on "+mc.Name+" stop when you disconnect",
+			"The server ends your programs when your last login closes. Run this on "+mc.Name+" once:",
+			"  sudo loginctl enable-linger -- "+orDefault(mc.LingerUser, "<user>"), "")
+	}
+	if mc.Name != "" {
+		var res struct {
+			Stdout string `json:"stdout"`
+		}
+		if m.core.Call("machine.exec", map[string]any{"on": mc.Name, "line": `uname; command -v herdr-core || echo "$HOME/.local/bin/herdr-core"`}, &res) == nil {
+			b, _ := base64.StdEncoding.DecodeString(res.Stdout)
+			if out := strings.Fields(string(b)); len(out) == 2 && out[0] == "Darwin" {
+				notes = append(notes, "## "+mc.Name+" is a Mac: allow its folders once",
+					"macOS asks on the Mac's own screen before an agent reads Desktop, Documents or Downloads, and waits until someone answers. Give herdr-core Full Disk Access there (System Settings → Privacy & Security → Full Disk Access, press + and pick):",
+					"  "+out[1])
+			}
+		}
+	}
+	if len(notes) > 0 {
+		m.overlay = &textOverlay{title: "machine added: " + orDefault(mc.Name, target), lines: notes}
+		return
+	}
+	m.flash("machine added: " + target)
 }
 
 // subAgentRow draws a worker under its parent agent in the sidebar.

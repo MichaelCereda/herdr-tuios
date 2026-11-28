@@ -14,11 +14,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/hc"
-	"herdr-tuios/internal/pane"
-	"herdr-tuios/internal/plugin"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/plugin"
 )
 
 // Messages from background goroutines.

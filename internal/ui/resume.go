@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // After a reboot (or a lost program) a kept terminal comes back as a fresh

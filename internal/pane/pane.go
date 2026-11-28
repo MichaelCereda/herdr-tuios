@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/vt"
 
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // Scrollback kept per pane, in lines.

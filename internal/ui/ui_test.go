@@ -6,7 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 // newTestModel runs against an isolated core (HC_SESSION=tuitest) and a

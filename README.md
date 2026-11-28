@@ -1,6 +1,10 @@
 # herdr-tuios
 
-The Herdr terminal interface, rebuilt on **herdr-core** and **tuios**.
+A terminal interface for [Herdr](https://github.com/herdrdev/herdr), rebuilt
+on **herdr-core** and **tuios**.
+
+> An independent project: not made by or affiliated with the Herdr authors.
+> It works with their herdr-core, desktop app, CLI and plugins.
 
 It does what `herdr` (the TUI) does — spaces, tabs, split panes, a sidebar
 that knows which agent is working, blocked or done, keyboard and mouse — in
@@ -17,22 +21,48 @@ whatever terminal you already use. Underneath it is different:
 - **Plugins like the desktop's mods.** herdr plugins run unchanged, plus
   docked panels, palette entries, key bindings, dialogs and storage.
 
-## Build and run
+## Install
+
+macOS and Linux (x86_64, arm64):
 
 ```sh
-go build -o herdr-tuios ./cmd/herdr-tuios
-./herdr-tuios                      # opens (or creates) a space for this folder
-./herdr-tuios --session work       # an isolated herdr-core session
-./herdr-tuios --remote box         # a core on another machine, over ssh
+curl -fsSL https://raw.githubusercontent.com/MichaelCereda/herdr-tuios/main/install.sh | sh
 ```
 
-Needs herdr-core installed (`hc` on PATH, or `HERDR_TUIOS_HC=/path/to/hc`).
-`ctrl+b q` detaches; run it again to come back.
+It installs `~/.local/bin/herdr-tuios` (`HERDR_TUIOS_BIN` to change it,
+`HERDR_TUIOS_VERSION=0.2.0` for a given version) after checking the
+release's checksums. herdr-tuios runs on herdr-core; if `hc` isn't
+installed:
 
-`tools/install.sh` builds into `~/.local/bin` and records this checkout, so
-**check for updates** / **update** (palette, or herdr's "update ready" in the
-global menu) can pull, rebuild and restart the UI; terminals keep running.
-After an update, **what's new** shows the changelog once.
+```sh
+curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+```
+
+From source (Go 1.27+): `go install github.com/MichaelCereda/herdr-tuios/cmd/herdr-tuios@latest`,
+or `tools/install-from-source.sh` in a checkout.
+
+## Run
+
+```sh
+herdr-tuios                      # opens (or creates) a space for this folder
+herdr-tuios --session try        # an isolated herdr-core session, to try it out
+herdr-tuios --remote box         # a core on another machine, over ssh
+```
+
+`ctrl+b q` detaches; run it again to come back. `hc` is found on PATH, in
+`~/.local/bin`, or at `HERDR_TUIOS_HC=/path/to/hc`.
+
+**Check for updates** / **update** (palette, or herdr's "update ready" in the
+global menu) fetch the latest release, or, for a build from
+`tools/install-from-source.sh`, pull and rebuild that checkout; then the UI
+restarts and terminals keep running. After an update, **what's new** shows
+the changelog once.
+
+**Other machines**: palette → *Add a machine*: the hosts in your
+`~/.ssh/config` to pick from, or type `user@host`. A host that needs an
+answer (a password, a new host key, installing herdr-core there) opens a
+terminal running `hc machine add` to answer it in. Its spaces then show in
+the sidebar under its name; *Machines* lists and removes them.
 
 ## Keys
 
@@ -146,7 +176,7 @@ Every desktop command, mod and setting, mapped one by one:
 | the desktop app's themes (`~/.config/herdr-app/themes/*.json`) | e2e |
 | pinned agents (`herdr.pinned`), mark unread, sub-agents with peek / keep as tab / park | e2e |
 | settled tabs, select all, New menu (start an installed agent), `space.new` / `tab.new` with argv + task | e2e |
-| machines dialog, add over ssh, spaces on a remote machine in its home | e2e (real ssh) |
+| machines dialog, add over ssh (hosts from `~/.ssh/config`, a terminal for hosts that ask), spaces on a remote machine in its home | e2e (real ssh), unit (`TestSSHHosts`) |
 | drag to reorder spaces and tabs | screens (against herdr) |
 | layouts: `herdr`, `terminals`, `focus` and your own (`~/.config/herdr-tuios/layouts/*.toml`): sidebar, tab bar, plugin panels; `layout.*` commands | e2e, unit |
 | the desktop's Files panel (`examples/plugins/files`), core update (`update_core`) | e2e |
@@ -197,5 +227,9 @@ HC_SESSION=tuidev hc run --bg --name tui ./herdr-tuios
 HC_SESSION=tuidev go run ./tools/hcshot tui '<c-b>' v   # type keys, print the screen
 ```
 
-Design: [docs/superpowers/specs/2026-11-24-herdr-tuios-design.md](docs/superpowers/specs/2026-11-24-herdr-tuios-design.md).
-Key encoding adapted from tuios (MIT, see NOTICE).
+Design: [docs/design.md](docs/design.md). Releases: push a `vX.Y.Z` tag
+matching `version` in `cmd/herdr-tuios/main.go` and a CHANGELOG section;
+`.github/workflows/release.yml` builds and publishes.
+
+MIT, see LICENSE. Key encoding adapted from tuios (MIT) and the bundled
+desktop themes (Apache-2.0): see NOTICE.

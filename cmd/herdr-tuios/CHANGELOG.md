@@ -7,13 +7,16 @@
 - Layouts: herdr, terminals, focus and your own
   (~/.config/herdr-tuios/layouts/*.toml), with the desktop's layout.*
   commands.
-- Machines dialog, add a machine over ssh; a space on a remote machine
-  starts in its home.
+- Machines: add one from the hosts in ~/.ssh/config or by typing it; hosts
+  that ask for a password or a host key get a terminal to answer in; a
+  space on a remote machine starts in its home.
 - Drag to reorder spaces and tabs, as herdr does.
 - herdr's first-run welcome; update herdr-core; check for updates, update
   and restart, what's new, feedback drafts; window and font size commands
   for terminals that take them.
 - Plugins can be written in JavaScript (examples/plugins/agents-js).
+- Install with one line (install.sh, from GitHub releases); a release
+  build checks for and installs updates from there.
 
 ## 0.1.0 (2026-11-24)
 

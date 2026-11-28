@@ -6,9 +6,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/pane"
-	"herdr-tuios/internal/plugin"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/plugin"
 )
 
 // A panel is a plugin program docked left, right or below the panes: the

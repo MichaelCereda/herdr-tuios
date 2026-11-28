@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 // ControlSocket is where a running herdr-tuios listens for its CLI and

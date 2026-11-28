@@ -571,7 +571,7 @@ def run_checks():
     src = os.path.join(H, "src")
     sh(["git", "clone", "-q", ROOT, src], check=True)
     selfbin = os.path.join(H, "selfbin", "herdr-tuios")
-    p = subprocess.run(["go", "build", "-ldflags", "-X herdr-tuios/internal/ui.SourceDir=" + src, "-o", selfbin, "./cmd/herdr-tuios"], cwd=src, capture_output=True, text=True, timeout=900)
+    p = subprocess.run(["go", "build", "-ldflags", "-X github.com/MichaelCereda/herdr-tuios/internal/ui.SourceDir=" + src, "-o", selfbin, "./cmd/herdr-tuios"], cwd=src, capture_output=True, text=True, timeout=900)
     check("built from a checkout", p.returncode == 0, p.stderr[-400:])
     stop_client()
     start(selfbin)

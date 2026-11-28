@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // deliver shows a notification the way [ui.toast] delivery says.

@@ -8,7 +8,9 @@ package ui
 // take (XTWINOPS, xterm's OSC 50 font steps, kitty's set-font-size).
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,7 +22,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 var (
@@ -29,7 +31,48 @@ var (
 	SourceDir string
 	// Changelog is CHANGELOG.md, "## <version> (<date>)" sections.
 	Changelog string
+	// Repo is where releases are published: a build without a source
+	// checkout checks and updates from there (install.sh).
+	Repo = "MichaelCereda/herdr-tuios"
+	// releasesAPI and installURL are overridable for tests.
+	releasesAPI = "https://api.github.com/repos/" + Repo + "/releases/latest"
+	installURL  = "https://raw.githubusercontent.com/" + Repo + "/main/install.sh"
 )
+
+// newerVersion: a is a later version than b (dotted numbers, "v" ignored).
+func newerVersion(a, b string) bool {
+	pa, pb := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
+	for i := 0; i < max(len(pa), len(pb)); i++ {
+		var x, y int
+		if i < len(pa) {
+			fmt.Sscan(pa[i], &x)
+		}
+		if i < len(pb) {
+			fmt.Sscan(pb[i], &y)
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
+}
+
+// latestRelease asks GitHub for the newest release's version.
+func latestRelease() (string, error) {
+	c := http.Client{Timeout: 10 * time.Second}
+	r, err := c.Get(releasesAPI)
+	if err != nil {
+		return "", err
+	}
+	defer r.Body.Close()
+	var rel struct {
+		Tag string `json:"tag_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&rel); err != nil || rel.Tag == "" {
+		return "", fmt.Errorf("no release found (%s)", r.Status)
+	}
+	return strings.TrimPrefix(rel.Tag, "v"), nil
+}
 
 func sourceDir() string {
 	if d := os.Getenv("HERDR_TUIOS_SOURCE"); d != "" {
@@ -156,11 +199,17 @@ type updateMsg struct {
 // newer than this build.
 func (m *Model) checkUpdates(quiet bool) tea.Cmd {
 	dir := sourceDir()
-	if dir == "" {
-		if !quiet {
-			m.flash("no source checkout known (install with tools/install.sh, or set HERDR_TUIOS_SOURCE)")
+	if dir == "" { // installed from a release
+		return func() tea.Msg {
+			v, err := latestRelease()
+			switch {
+			case err != nil:
+				return updateMsg{false, "check for updates: " + err.Error(), quiet}
+			case newerVersion(v, Version):
+				return updateMsg{true, "herdr-tuios " + v + " is out (this is " + Version + ")", quiet}
+			}
+			return updateMsg{false, "up to date (" + FullVersion() + ")", quiet}
 		}
-		return nil
 	}
 	built := buildRevision()
 	return func() tea.Msg {
@@ -193,16 +242,21 @@ func (m *Model) onUpdate(msg updateMsg) {
 func (m *Model) selfUpdate() {
 	dir := sourceDir()
 	s, tb := m.space(), m.tab()
-	if dir == "" || s == nil || tb == nil {
-		m.flash("no source checkout known (install with tools/install.sh, or set HERDR_TUIOS_SOURCE)")
+	if s == nil || tb == nil {
 		return
 	}
 	self := selfPath()
 	next := self + ".new"
 	_ = os.Remove(next)
-	script := fmt.Sprintf(`cd %s && { git pull --ff-only -q 2>/dev/null || true; } && go build -ldflags "-X herdr-tuios/internal/ui.SourceDir=%s" -o %s ./cmd/herdr-tuios && echo "built; restarting"`,
-		shellJoin([]string{dir}), dir, shellJoin([]string{next}))
-	addr, err := m.runTerminal(s, tb, []string{"sh", "-c", script + "; sleep 1"}, dir, map[string]string{"herdr.space": "", "herdr.tab": ""})
+	// From a checkout: pull and build. From a release: the installer, into next.
+	script := fmt.Sprintf(`curl -fsSL %s | HERDR_TUIOS_BIN=%s sh && echo "installed; restarting"`, shellJoin([]string{installURL}), shellJoin([]string{next}))
+	cwd := filepath.Dir(self)
+	if dir != "" {
+		script = fmt.Sprintf(`cd %s && { git pull --ff-only -q 2>/dev/null || true; } && go build -ldflags "-X github.com/MichaelCereda/herdr-tuios/internal/ui.SourceDir=%s" -o %s ./cmd/herdr-tuios && echo "built; restarting"`,
+			shellJoin([]string{dir}), dir, shellJoin([]string{next}))
+		cwd = dir
+	}
+	addr, err := m.runTerminal(s, tb, []string{"sh", "-c", script + "; sleep 1"}, cwd, map[string]string{"herdr.space": "", "herdr.tab": ""})
 	if err != nil {
 		m.flash(err.Error())
 		return

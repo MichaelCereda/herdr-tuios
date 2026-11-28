@@ -8,7 +8,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 // Theme is herdr's Palette: the same tokens, so herdr's themes and its

@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 func TestKeymapDefaultsAndConfig(t *testing.T) {

@@ -85,7 +85,7 @@ Evidence: **e2e** = `tools/parity/features.py`, **screens** =
 | help | keys dialog | screens |
 | menu / new-menu | global and context menus (herdr's); `new_menu`: terminal, installed agents, space, worktrees | screens, e2e |
 | worktree | new / open / delete worktree dialogs | worktree screens |
-| machine-add | `machines` (list, remove), `add_machine` (ssh target) | e2e |
+| machine-add | `machines` (list, remove), `add_machine`: hosts from `~/.ssh/config` (and its Includes) or a typed target; a terminal running `hc machine add` when it needs an answer; the Mac Full Disk Access and Linux linger notes | e2e, unit (`TestSSHHosts`, `TestNeedsAnswer`) |
 | changes | `examples/plugins/changes` (plugin panel) | e2e |
 | files | `examples/plugins/files` (plugin panel) | e2e |
 | workspace-chrome / workspace-status | tab bar status and sidebar git line (herdr's) | screens |

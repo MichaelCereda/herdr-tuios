@@ -14,8 +14,8 @@ import (
 	"sync"
 	"time"
 
-	"herdr-tuios/internal/hc"
-	"herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
 )
 
 var named = map[string]string{

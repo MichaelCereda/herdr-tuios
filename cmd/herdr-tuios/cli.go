@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/plugin"
-	"herdr-tuios/internal/ui"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/plugin"
+	"github.com/MichaelCereda/herdr-tuios/internal/ui"
 )
 
 const usage = `herdr-tuios — the Herdr terminal interface on herdr-core

@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/ui"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/ui"
 )
 
 var version = "0.2.0"

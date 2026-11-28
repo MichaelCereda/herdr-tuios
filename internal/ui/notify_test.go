@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // herdr's sound rules: done and request sounds, configurable files, muted

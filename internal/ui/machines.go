@@ -4,10 +4,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
-	"herdr-tuios/internal/doc"
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // Each machine's core keeps its own `herdr-app` document with its own ids.
@@ -21,9 +24,13 @@ type machineDoc struct {
 }
 
 type machineInfo struct {
-	Name  string `json:"name"`
-	Host  string `json:"host"`
-	State string `json:"state"`
+	Name         string `json:"name"`
+	Host         string `json:"host"`
+	Target       string `json:"target"`
+	State        string `json:"state"`
+	Temporary    bool   `json:"temporary"`
+	KeepsRunning *bool  `json:"keeps_running_after_logout"`
+	LingerUser   string `json:"logout_linger_user"`
 }
 
 func (m *Model) loadMachines() {
@@ -31,7 +38,12 @@ func (m *Model) loadMachines() {
 		Machines []machineInfo `json:"machines"`
 	}
 	if m.core.Call("machine.list", nil, &res) == nil {
-		m.machines = res.Machines
+		m.machines = m.machines[:0]
+		for _, x := range res.Machines {
+			if !x.Temporary { // an agent's short-lived sandbox: no spaces, as in the desktop
+				m.machines = append(m.machines, x)
+			}
+		}
 	}
 }
 
@@ -254,4 +266,65 @@ func (m *Model) remoteHome(machine string) string {
 	}
 	b, _ := base64.StdEncoding.DecodeString(res.Stdout)
 	return string(b)
+}
+
+type sshHost struct{ alias, user, hostname string }
+
+// sshHosts is the named Host entries (not patterns) of an ssh config and
+// the files it includes, as ssh reads them (16 deep).
+func sshHosts(path string, hosts []sshHost, depth int) []sshHost {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return hosts
+	}
+	home, _ := os.UserHomeDir()
+	cur := -1
+	for _, raw := range strings.Split(string(b), "\n") {
+		line := strings.TrimSpace(raw)
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		key, val, _ := strings.Cut(strings.Replace(line, "=", " ", 1), " ")
+		val = strings.TrimSpace(val)
+		switch strings.ToLower(key) {
+		case "host":
+			cur = -1
+			for _, h := range strings.Fields(val) {
+				if strings.ContainsAny(h, "*?!") || slices.ContainsFunc(hosts, func(x sshHost) bool { return x.alias == h }) {
+					continue
+				}
+				hosts = append(hosts, sshHost{alias: h})
+				cur = len(hosts) - 1
+				break
+			}
+		case "match":
+			cur = -1
+		case "include":
+			if depth >= 16 {
+				continue
+			}
+			for _, p := range strings.Fields(val) {
+				p = strings.Trim(p, `"`)
+				switch {
+				case strings.HasPrefix(p, "~/"):
+					p = filepath.Join(home, p[2:])
+				case !filepath.IsAbs(p):
+					p = filepath.Join(home, ".ssh", p)
+				}
+				files, _ := filepath.Glob(p)
+				for _, f := range files {
+					hosts = sshHosts(f, hosts, depth+1)
+				}
+			}
+		case "hostname":
+			if cur >= 0 {
+				hosts[cur].hostname = val
+			}
+		case "user":
+			if cur >= 0 {
+				hosts[cur].user = val
+			}
+		}
+	}
+	return hosts
 }

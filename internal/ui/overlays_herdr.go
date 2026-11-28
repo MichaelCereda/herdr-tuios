@@ -11,7 +11,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
-	"herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
 )
 
 // popupRect is herdr's popup(): w×h centred, at most screen-4 wide and

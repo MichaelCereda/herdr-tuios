@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 // viewState is this screen's own choices, kept between runs. The shared
@@ -61,6 +61,9 @@ func loadView() *viewState {
 }
 
 func (v *viewState) save() {
+	if v.path == "" { // a model without a config folder (tests)
+		return
+	}
 	b, err := json.MarshalIndent(v, "", " ")
 	if err != nil {
 		return

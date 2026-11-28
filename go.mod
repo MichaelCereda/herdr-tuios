@@ -1,4 +1,4 @@
-module herdr-tuios
+module github.com/MichaelCereda/herdr-tuios
 
 go 1.27.4
 

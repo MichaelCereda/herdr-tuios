@@ -8,8 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"golang.org/x/sys/unix"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
 )
 
 // Kitty graphics go to the outer terminal in the order panes produce them,

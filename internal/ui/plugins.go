@@ -11,7 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
 )
 
 // pluginContext is HERDR_PLUGIN_CONTEXT_JSON (herdr's fields).

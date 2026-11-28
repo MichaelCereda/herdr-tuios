@@ -8,8 +8,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/config"
-	"herdr-tuios/internal/doc"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/doc"
 )
 
 // selection is a mouse text selection inside one pane, in pane cells.

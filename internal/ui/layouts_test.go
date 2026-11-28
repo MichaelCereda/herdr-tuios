@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"herdr-tuios/internal/config"
+	"github.com/MichaelCereda/herdr-tuios/internal/config"
 )
 
 func TestLayouts(t *testing.T) {

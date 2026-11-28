@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 
-	"herdr-tuios/internal/pane"
+	"github.com/MichaelCereda/herdr-tuios/internal/pane"
 )
 
 // copyState is vi-style copy mode over a pane's history (a snapshot taken

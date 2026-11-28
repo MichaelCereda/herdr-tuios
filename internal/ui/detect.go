@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"tuios.dev/harness"
 
-	"herdr-tuios/internal/hc"
+	"github.com/MichaelCereda/herdr-tuios/internal/hc"
 )
 
 // Screen-based detection, as herdr does it, for agents that don't report

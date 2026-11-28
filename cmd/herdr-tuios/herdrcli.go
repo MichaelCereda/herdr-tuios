@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"herdr-tuios/internal/ui"
+	"github.com/MichaelCereda/herdr-tuios/internal/ui"
 )
 
 // opts is a parsed command line: positionals, last value of each flag,
