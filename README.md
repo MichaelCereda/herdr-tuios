@@ -66,17 +66,23 @@ the changelog once.
 
 Add machines and work on them from the same sidebar, as in the desktop app:
 
-- **Add a machine**: palette (`ctrl+b :`) → *Add a machine*, or *New…* →
-  *Add a machine…*. Pick a host from your `~/.ssh/config` (its `Include`s
+- **Add a machine**: click **+ add machine** at the foot of the sidebar,
+  or palette (`ctrl+b :`) → *Add a machine*, or *New…* → *Add a machine…*.
+  Pick a host from your `~/.ssh/config` (its `Include`s
   too) or type how ssh reaches it: `box`, `user@10.0.0.7`,
   `user@10.0.0.7:2222`.
 - A host that needs an answer (a password, a new host key, installing
   herdr-core there) opens a terminal running `hc machine add` so you can
   answer it. A Mac gets a note to give herdr-core Full Disk Access; a Linux
   box that ends programs at logout gets the `loginctl enable-linger` line.
-- Its spaces show in the sidebar under `◆ <name>`; new spaces there start
-  in its home. *Machines* (palette) lists and removes them; the programs
-  keep running there.
+- The sidebar then groups spaces under a header per machine,
+  `▾ this computer ── + ●` first: click a header to fold or unfold it, its
+  `+` (or "+ new space there") for a new space on that machine, in its
+  home. `●` is green while connected; otherwise the header says why. A
+  machine that needs a login, or was rebuilt, gets a **connect** line: it
+  opens a terminal running `hc machine login`, or adds the new one under the
+  same name. *Machines* (palette) lists and removes them; the programs keep
+  running there. `[ui.sidebar] add_machine = false` hides the foot entry.
 - Also from a shell: `hc machine add box`, or run the whole UI against a
   remote core with `herdr-tuios --remote box`.
 

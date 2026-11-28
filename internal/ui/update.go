@@ -322,7 +322,8 @@ func (m *Model) action(name string, idx int) tea.Cmd {
 	case "rename_workspace":
 		if s != nil {
 			id := s.ID
-			m.overlay = newPrompt("rename workspace", s.Name, func(v string) { m.renameSpace(id, v) })
+			// herdr fills in the name shown; empty goes back to the automatic name (desktop)
+			m.overlay = newPrompt("rename workspace", spaceName(s), func(v string) { m.renameSpace(id, v) })
 		}
 	case "close_workspace":
 		if s != nil {

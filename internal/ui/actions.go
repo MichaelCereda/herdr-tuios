@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 
@@ -137,10 +136,9 @@ func (m *Model) addPaneEnv(spaceID, tabID, from, axis string, argv []string, cwd
 	return m.addPane(spaceID, tabID, from, axis, argv, cwd)
 }
 
+// newSpace makes a space; without a name it is called after where its
+// first terminal is (spacenames.go), as herdr and the desktop app do.
 func (m *Model) newSpace(name, folder string) {
-	if name == "" {
-		name = filepath.Base(folder)
-	}
 	var ns *doc.Space
 	var nt *doc.Tab
 	err := m.mutate(func(d *doc.Document) bool {
@@ -155,7 +153,11 @@ func (m *Model) newSpace(name, folder string) {
 	m.view.Active = sid
 	m.view.Tabs[sid] = tid
 	m.view.touch(sid)
-	m.emit("workspace.created", map[string]any{"workspace_id": sid, "cwd": folder, "label": name})
+	label := name
+	if label == "" {
+		label = m.placeName(m.machineOf(sid), folder)
+	}
+	m.emit("workspace.created", map[string]any{"workspace_id": sid, "cwd": folder, "label": label})
 	m.addPane(sid, tid, "", doc.Row, nil, folder)
 }
 

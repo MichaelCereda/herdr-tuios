@@ -16,9 +16,10 @@ type viewState struct {
 	Focus            map[string]string `json:"focus"` // tab → focused pane node
 	Zoom             map[string]bool   `json:"zoom"`  // tab → zoomed
 	Collapsed        map[string]bool   `json:"collapsed"`
-	Settled          map[string]bool   `json:"settled,omitempty"`      // tabs put away on this screen
-	Layout           string            `json:"layout,omitempty"`       // the layout shown (layouts.go)
-	LastVersion      string            `json:"last_version,omitempty"` // for what's new
+	FoldedMachines   map[string]bool   `json:"folded_machines,omitempty"` // "" is this computer
+	Settled          map[string]bool   `json:"settled,omitempty"`         // tabs put away on this screen
+	Layout           string            `json:"layout,omitempty"`          // the layout shown (layouts.go)
+	LastVersion      string            `json:"last_version,omitempty"`    // for what's new
 	SidebarHidden    bool              `json:"sidebar_hidden,omitempty"`
 	TabBar           string            `json:"tab_bar,omitempty"`     // top | bottom | hidden ("" = config)
 	PanelSizes       map[string]string `json:"panel_sizes,omitempty"` // plugin panel → size
@@ -56,6 +57,9 @@ func loadView() *viewState {
 	}
 	if v.Collapsed == nil {
 		v.Collapsed = map[string]bool{}
+	}
+	if v.FoldedMachines == nil {
+		v.FoldedMachines = map[string]bool{}
 	}
 	return v
 }

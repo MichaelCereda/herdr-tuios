@@ -1,3 +1,15 @@
+## 0.2.2 (2026-11-28)
+
+- Spaces nobody named are called after where their first terminal is now
+  (its repo, else its folder, ~ at home), as herdr and the desktop app do;
+  new spaces are no longer saved with their folder's name, and renaming to
+  "" goes back to the automatic name.
+- With other machines added, the sidebar groups spaces under a header per
+  machine: fold / unfold, + for a new space there, connected or why not,
+  and connect for one that needs a login or was rebuilt.
+- "+ add machine" at the foot of the sidebar.
+- API replies carry a new space's worktree details right away.
+
 ## 0.2.1 (2026-11-28)
 
 - Add a machine is also in the New… menu; the README has a section on

@@ -354,7 +354,17 @@ func (m *Model) sidebarClick(x, y int, b tea.MouseButton) tea.Cmd {
 			return nil
 		}
 	}
+	if b == tea.MouseLeft {
+		for i := len(g.machineHits) - 1; i >= 0; i-- { // the + and connect sit on the header's fold area
+			if in(g.machineHits[i], x, y) {
+				return m.machineClick(g.machineHits[i].id)
+			}
+		}
+	}
 	switch {
+	case in(g.addMachine, x, y):
+		m.overlay = newAddMachine(m)
+		return nil
 	case in(g.newSpace, x, y):
 		return m.action("new_workspace", 0)
 	case in(g.menu, x, y):

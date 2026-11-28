@@ -15,6 +15,7 @@ hc server stop >/dev/null 2>&1 || true
 rm -rf "$DEV/uih" "$DEV/uit" "$DEV/uis"; mkdir -p "$DEV/uih/herdr" "$DEV/uit" "$DEV/uis"
 printf 'onboarding = false\n' > "$DEV/uih/herdr/config.toml"
 cp "$DEV/uih/herdr/config.toml" "$DEV/uit/config.toml" # the same (default) config on both sides
+printf '[ui.sidebar]\nadd_machine = false\n' >> "$DEV/uit/config.toml" # herdr has no "add machine" at the sidebar's foot
 go build -o "$DEV/herdr-tuios" "$ROOT/cmd/herdr-tuios"
 hc run --bg --name ha --cwd "$WORK" env XDG_CONFIG_HOME="$DEV/uih" XDG_STATE_HOME="$DEV/uis" herdr --session ui >/dev/null
 hc run --bg --name hb --cwd "$WORK" env HC_SESSION=$PANES HERDR_TUIOS_HOME="$DEV/uit" "$DEV/herdr-tuios" >/dev/null

@@ -6,8 +6,13 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"sort"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
 
 	"github.com/MichaelCereda/herdr-tuios/internal/doc"
 	"github.com/MichaelCereda/herdr-tuios/internal/hc"
@@ -31,6 +36,207 @@ type machineInfo struct {
 	Temporary    bool   `json:"temporary"`
 	KeepsRunning *bool  `json:"keeps_running_after_logout"`
 	LingerUser   string `json:"logout_linger_user"`
+	Why          string `json:"why"`
+	Via          bool   `json:"via"`
+	Session      string `json:"session"`
+}
+
+var rebuiltRe = regexp.MustCompile(`^a different core answers there \("[^"]+"\)$`)
+
+// rebuilt: the machine was rebuilt or replaced; connecting adds it again
+// (the desktop's Connect).
+func (mc machineInfo) rebuilt() bool {
+	return mc.State == "unreachable" && rebuiltRe.MatchString(mc.Why)
+}
+
+func (m *Model) machineInfo(name string) machineInfo {
+	for _, x := range m.machines {
+		if x.Name == name {
+			return x
+		}
+	}
+	return machineInfo{Name: name, State: "unreachable"}
+}
+
+func (m *Model) machineConnected(name string) bool {
+	return name == "" || m.machineInfo(name).State == "connected"
+}
+
+// sbEntry is a row of the sidebar's spaces list: a space, or (once other
+// machines are added, as the desktop's spaces sidebar) a machine's header,
+// its connect line, or its "new space there" when it has none.
+type sbEntry struct {
+	kind string // space | machine | login | empty
+	row  spaceRow
+	mach string
+}
+
+func (m *Model) sidebarEntries(spaces []spaceRow) []sbEntry {
+	if len(m.machines) == 0 { // one machine: herdr's list
+		out := make([]sbEntry, len(spaces))
+		for i, r := range spaces {
+			out[i] = sbEntry{kind: "space", row: r}
+		}
+		return out
+	}
+	seen := map[string]bool{"": true}
+	var remote []string
+	add := func(n string) {
+		if !seen[n] {
+			seen[n] = true
+			remote = append(remote, n)
+		}
+	}
+	for _, mc := range m.machines {
+		add(mc.Name)
+	}
+	for _, r := range spaces {
+		add(m.machineOf(r.s.ID))
+	}
+	sort.Strings(remote)
+	var out []sbEntry
+	for _, n := range append([]string{""}, remote...) {
+		out = append(out, sbEntry{kind: "machine", mach: n})
+		if mc := m.machineInfo(n); n != "" && (mc.State == "needs_login" || mc.rebuilt()) {
+			out = append(out, sbEntry{kind: "login", mach: n})
+		}
+		if m.view.FoldedMachines[n] {
+			continue
+		}
+		k := 0
+		for _, r := range spaces {
+			if m.machineOf(r.s.ID) == n {
+				out = append(out, sbEntry{kind: "space", row: r, mach: n})
+				k++
+			}
+		}
+		if k == 0 && m.machineConnected(n) {
+			out = append(out, sbEntry{kind: "empty", mach: n})
+		}
+	}
+	return out
+}
+
+// drawMachineEntry draws a machine's header (▾ name ─── + ●), its connect
+// line, or its "new space there".
+func (m *Model) drawMachineEntry(buf uv.Screen, y, sw int, e sbEntry) {
+	th := &m.theme
+	g := &m.geo
+	bg := th.SidebarBg
+	mc := m.machineInfo(e.mach)
+	connected := m.machineConnected(e.mach)
+	dim := uv.Style{Fg: th.Overlay0, Bg: bg}
+	switch e.kind {
+	case "login":
+		what := "needs a login · "
+		if mc.rebuilt() {
+			what = "rebuilt · "
+		}
+		x := 3 + text(buf, 3, y, sw-4, what, uv.Style{Fg: th.Yellow, Bg: bg})
+		text(buf, x, y, sw-x-1, "connect", uv.Style{Fg: th.Accent, Bg: bg, Attrs: uv.AttrBold})
+		g.machineHits = append(g.machineHits, hit{0, sw, y, "login:" + e.mach})
+		return
+	case "empty":
+		text(buf, 3, y, sw-4, "+ new space there", dim)
+		g.machineHits = append(g.machineHits, hit{0, sw, y, "new:" + e.mach})
+		return
+	}
+	chev := "▾ "
+	if m.view.FoldedMachines[e.mach] {
+		chev = "▸ "
+	}
+	label := e.mach
+	if label == "" {
+		label = "this computer"
+	}
+	right := sw - 4 // " + ●" at the end
+	x := 1 + text(buf, 1, y, right-1, chev, uv.Style{Fg: th.Overlay1, Bg: bg})
+	x += text(buf, x, y, right-x, label, uv.Style{Fg: th.Text, Bg: bg, Attrs: uv.AttrBold})
+	if !connected {
+		state := strings.ReplaceAll(orDefault(mc.State, "unreachable"), "_", " ")
+		x += text(buf, x, y, right-x, " · "+state, dim)
+	}
+	for x++; x < right; x++ {
+		buf.SetCell(x, y, &uv.Cell{Content: "─", Width: 1, Style: uv.Style{Fg: th.SurfaceDim, Bg: bg}})
+	}
+	g.machineHits = append(g.machineHits, hit{0, right, y, "fold:" + e.mach})
+	if connected {
+		text(buf, sw-3, y, 1, "+", uv.Style{Fg: th.Accent, Bg: bg, Attrs: uv.AttrBold})
+		g.machineHits = append(g.machineHits, hit{sw - 4, sw - 1, y, "new:" + e.mach})
+	}
+	dot := uv.Style{Fg: th.Overlay0, Bg: bg}
+	if connected {
+		dot.Fg = th.Green
+	}
+	text(buf, sw-1, y, 1, "●", dot)
+}
+
+// machineClick runs a machine header's part: fold / unfold, a new space
+// there, connect.
+func (m *Model) machineClick(id string) tea.Cmd {
+	what, name, _ := strings.Cut(id, ":")
+	switch what {
+	case "fold":
+		if m.view.FoldedMachines[name] {
+			delete(m.view.FoldedMachines, name)
+		} else {
+			m.view.FoldedMachines[name] = true
+		}
+		m.view.save()
+	case "new":
+		m.newSpaceOn(name)
+	case "login":
+		m.connectMachine(name)
+	}
+	return nil
+}
+
+// newSpaceOn makes a space on a machine ("" here), in its home there.
+func (m *Model) newSpaceOn(mach string) {
+	if mach == "" {
+		m.newSpace("", m.startDir)
+		return
+	}
+	m.onMachine = mach
+	defer func() { m.onMachine = "" }()
+	m.newSpace("", m.remoteHome(mach))
+}
+
+// connectMachine opens a terminal that logs in again (needs_login) or, for a
+// machine rebuilt or replaced, adds it again under its name (the desktop's
+// Connect); its spaces come back when that finishes.
+func (m *Model) connectMachine(name string) {
+	mc := m.machineInfo(name)
+	hcb := hc.Binary()
+	argv := []string{hcb, "machine", "login", name}
+	if mc.rebuilt() {
+		add := []string{hcb, "machine", "add"}
+		if mc.Via {
+			add = append(add, "--via")
+		}
+		add = append(add, mc.Target, "--name", name)
+		if mc.Session != "" {
+			add = append(add, "--session", mc.Session)
+		}
+		argv = []string{"sh", "-c", shellJoin([]string{hcb, "machine", "rm", name}) + " && " + shellJoin(add)}
+	}
+	s, tb := m.space(), m.tab()
+	if s == nil || tb == nil {
+		m.flash("open a space first")
+		return
+	}
+	addr, err := m.runTerminal(s, tb, argv, "", map[string]string{"herdr.space": "", "herdr.tab": ""})
+	if err != nil {
+		m.flash(err.Error())
+		return
+	}
+	m.openPopup(addr, "80%", "60%", "connect "+name, true)
+	m.popup.onClose = func() {
+		m.loadMachines()
+		if m.machineConnected(name) {
+			m.fetchDocAsync(name)
+		}
+	}
 }
 
 func (m *Model) loadMachines() {

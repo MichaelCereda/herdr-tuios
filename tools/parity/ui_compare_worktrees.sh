@@ -26,7 +26,7 @@ fresh() {
 [worktrees]
 directory = \"$DEV/wt\""
   printf '%s\n' "$cfg" > "$DEV/wth/herdr/config.toml"
-  printf '%s\n' "$cfg" > "$DEV/wtt/config.toml"
+  printf '%s\n[ui.sidebar]\nadd_machine = false\n' "$cfg" > "$DEV/wtt/config.toml" # herdr has no "add machine"
 }
 
 shot() { "$DEV/hcshot" -ansi -w $W -h $H -wait 1500ms "$@"; }

@@ -141,7 +141,7 @@ func (m *Model) wsInfo(s *doc.Space) map[string]any {
 	if tok := m.meta[s.ID]; len(tok) > 0 {
 		out["tokens"] = tok
 	}
-	if c := m.checkoutOf(s.Folder); c.main != "" {
+	if c := m.checkoutNow(s.Folder); c.main != "" {
 		out["worktree"] = map[string]any{"checkout_path": c.top, "is_linked_worktree": c.main != c.top, "repo_key": c.main,
 			"repo_name": baseName(c.main), "repo_root": c.main}
 	}

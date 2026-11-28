@@ -91,6 +91,8 @@ type Config struct {
 				RowGap int     `toml:"row_gap"`
 				Rows   [][]any `toml:"rows"`
 			} `toml:"spaces"`
+			// AddMachine shows "+ add machine" at the sidebar's foot (default on).
+			AddMachine *bool `toml:"add_machine"`
 		} `toml:"sidebar"`
 		Sound struct {
 			Enabled *bool          `toml:"enabled"`

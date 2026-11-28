@@ -207,6 +207,19 @@ func (m *Model) checkoutOf(folder string) checkout {
 	return *v
 }
 
+// checkoutNow is checkoutOf without waiting for the background look: API
+// replies (not drawn every frame) ask git when the cache has no answer yet.
+func (m *Model) checkoutNow(folder string) checkout {
+	if c := m.checkoutOf(folder); c.main != "" || folder == "" {
+		return c
+	}
+	main, top, _ := repoOf(folder)
+	mainCache.Lock()
+	mainCache.m[folder] = &checkout{main, top}
+	mainCache.Unlock()
+	return checkout{main, top}
+}
+
 // worktreeMain is the repo's main folder when folder is a linked worktree.
 func (m *Model) worktreeMain(folder string) string {
 	c := m.checkoutOf(folder)

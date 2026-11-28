@@ -3,7 +3,6 @@ package ui
 import (
 	"fmt"
 	"image/color"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -26,28 +25,30 @@ type hit struct {
 
 // geometry is where everything was laid out, for drawing and the mouse.
 type geometry struct {
-	sidebarW   int // incl. the separator column
-	compact    bool
-	mobile     bool
-	tabBarY    int
-	paneArea   doc.Rect
-	paneRects  map[string]doc.Rect // node id → outer rect
-	innerRects map[string]doc.Rect // node id → terminal rect
-	gutters    map[string]bool     // node id → has a scrollbar gutter right of its terminal
-	boxed      bool
-	dividers   []doc.Divider
-	spaceRows  []hit
-	agentRows  []hit
-	spacesBody doc.Rect // the scrollable spaces list
-	agentsBody doc.Rect // the scrollable agents list
-	tabHits    []hit
-	plusTab    hit
-	newSpace   hit
-	menu       hit
-	collapse   hit
-	sortToggle hit
-	agentsTop  int
-	toastHits  []struct {
+	sidebarW    int // incl. the separator column
+	compact     bool
+	mobile      bool
+	tabBarY     int
+	paneArea    doc.Rect
+	paneRects   map[string]doc.Rect // node id → outer rect
+	innerRects  map[string]doc.Rect // node id → terminal rect
+	gutters     map[string]bool     // node id → has a scrollbar gutter right of its terminal
+	boxed       bool
+	dividers    []doc.Divider
+	spaceRows   []hit
+	agentRows   []hit
+	spacesBody  doc.Rect // the scrollable spaces list
+	agentsBody  doc.Rect // the scrollable agents list
+	machineHits []hit    // machine headers: fold:<m>, new:<m>, login:<m>
+	addMachine  hit
+	tabHits     []hit
+	plusTab     hit
+	newSpace    hit
+	menu        hit
+	collapse    hit
+	sortToggle  hit
+	agentsTop   int
+	toastHits   []struct {
 		r    doc.Rect
 		addr string
 	}
@@ -194,6 +195,7 @@ type clipMsg string
 
 // View draws the frame.
 func (m *Model) View() tea.View {
+	m.refreshSpaceNames()
 	var v tea.View
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeAllMotion
@@ -312,45 +314,51 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	// Spaces.
 	text(buf, 0, 0, sw, " spaces", head)
 	y := 2
-	lastMachine := ""
 	spaceRowsCfg := parseRows(m.cfg.UI.Sidebar.Spaces.Rows, defaultSpaceRows)
-	spaceList := m.sidebarSpaces()
+	entries := m.sidebarEntries(m.sidebarSpaces())
 	// herdr's workspace body: below the header, above the footer; a ▕
 	// scrollbar in its last column when the spaces don't fit.
 	bodyEnd := split - 1
 	g.spacesBody = doc.Rect{X: 0, Y: 2, W: sw, H: bodyEnd - 2}
-	g.spaceRows = g.spaceRows[:0]
+	g.spaceRows, g.machineHits = g.spaceRows[:0], g.machineHits[:0]
 	fullW := sw
 	if m.spaceScroll > 0 || m.spacesMore { // the last draw's answer: rows narrow by the bar
 		sw--
 	}
-	m.spaceScroll = min(m.spaceScroll, max(len(spaceList)-1, 0))
+	m.spaceScroll = min(m.spaceScroll, max(len(entries)-1, 0))
 	activeAt := -1
-	for i, r := range spaceList {
-		if r.s.ID == m.view.Active {
+	for i, e := range entries {
+		if e.kind == "space" && e.row.s.ID == m.view.Active {
 			activeAt = i
 		}
 	}
 	reveal := m.view.Active != m.spaceRevealed
 	if reveal && activeAt >= 0 && activeAt < m.spaceScroll {
 		m.spaceScroll = activeAt
+		for m.spaceScroll > 0 && entries[m.spaceScroll-1].kind != "space" { // keep its machine's header
+			m.spaceScroll--
+		}
 	}
 	more, drawnTo := false, -1
-	for i, row := range spaceList {
-		s := row.s
+	for i, e := range entries {
 		if i < m.spaceScroll {
 			continue
 		}
-		header := ""
-		if mach := m.machineOf(s.ID); mach != lastMachine {
-			lastMachine = mach
-			header = "◆ " + mach
-			for _, mi := range m.machines {
-				if mi.Name == mach && mi.State != "" && mi.State != "connected" {
-					header += " · " + mi.State
-				}
+		if e.kind != "space" {
+			if e.kind == "machine" && y > 2 {
+				y++ // a gap before each machine after the first
 			}
+			if y+1 > bodyEnd {
+				more = true
+				break
+			}
+			drawnTo = i
+			m.drawMachineEntry(buf, y, sw, e)
+			y++
+			continue
 		}
+		row := e.row
+		s := row.s
 		active := s.ID == m.view.Active
 		rowBg := bg
 		if active {
@@ -405,20 +413,13 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			}
 		}
 		h := max(len(shownRows(spaceRowsCfg, vals)), 1)
-		if header != "" {
-			h++
-		}
 		if y+h > bodyEnd {
 			more = true
 			break
 		}
 		drawnTo = i
-		if header != "" {
-			text(buf, 1, y, sw-2, header, uv.Style{Fg: th.Accent, Bg: bg})
-			y++
-		}
 		if active {
-			fill(buf, uv.Rect(0, y, sw, max(len(shownRows(spaceRowsCfg, vals)), 1)), rowBg)
+			fill(buf, uv.Rect(0, y, sw, h), rowBg)
 		}
 		lines := drawRows(buf, x0, y, w0, spaceRowsCfg, vals, rowBg, lead)
 		if row.parent { // herdr's group marker at the row's right edge; folding is the menu's Collapse/Expand
@@ -428,11 +429,11 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			}
 			text(buf, sw-1, y, 1, toggle, uv.Style{Fg: th.Accent, Bg: rowBg})
 		}
-		_ = i
 		for l := 0; l < lines; l++ {
 			g.spaceRows = append(g.spaceRows, hit{0, sw, y + l, s.ID})
 		}
-		if i+1 >= len(spaceList) || !spaceList[i+1].child { // herdr: no gap inside a worktree group
+		next := i + 1
+		if next >= len(entries) || entries[next].kind != "space" || !entries[next].row.child { // herdr: no gap inside a worktree group
 			y += m.cfg.UI.Sidebar.Spaces.RowGap
 		}
 		y += lines
@@ -447,14 +448,17 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 	}
 	m.spaceRevealed = m.view.Active
 	if m.spaceScroll > 0 || more {
-		below := len(spaceList) - 1 - drawnTo
+		below := len(entries) - 1 - drawnTo
 		herdrScrollbar(buf, fullW-1, 2, bodyEnd-2, m.spaceScroll+below, below, "▕", "▕",
 			uv.Style{Fg: th.SurfaceDim, Bg: bg}, uv.Style{Fg: th.Overlay0, Bg: bg})
 	}
 	sw = fullW
 	// Footer of the spaces block.
-	text(buf, 0, split-1, 4, " new", muted)
-	g.newSpace = hit{0, 5, split - 1, "new"}
+	g.newSpace = hit{}
+	if len(m.machines) == 0 { // with machines, "new" is per machine: each header's +
+		text(buf, 0, split-1, 4, " new", muted)
+		g.newSpace = hit{0, 5, split - 1, "new"}
+	}
 	textRight(buf, sw, split-1, 6, "menu", muted)
 	if m.menuAttention() { // as herdr: something in the menu wants a look
 		text(buf, sw-6, split-1, 2, "● ", uv.Style{Fg: th.Accent, Bg: bg, Attrs: uv.AttrBold})
@@ -585,6 +589,11 @@ func (m *Model) drawSidebar(buf uv.Screen) {
 			uv.Style{Fg: th.SurfaceDim, Bg: bg}, uv.Style{Fg: th.Overlay0, Bg: bg})
 	}
 	sw = aw
+	g.addMachine = hit{}
+	if config.True(m.cfg.UI.Sidebar.AddMachine, true) && sw > 16 {
+		text(buf, 0, m.height-1, sw-3, " + add machine", muted)
+		g.addMachine = hit{0, 15, m.height - 1, "add_machine"}
+	}
 	text(buf, sw-1, m.height-1, 1, "«", muted)
 	g.collapse = hit{sw - 2, sw, m.height - 1, "collapse"}
 }
@@ -620,16 +629,6 @@ func (m *Model) drawRail(buf uv.Screen, sw int) {
 	}
 	text(buf, 1, m.height-1, 1, "»", rs)
 	g.collapse = hit{0, sw, m.height - 1, "collapse"}
-}
-
-func spaceName(s *doc.Space) string {
-	if s.Name != "" {
-		return s.Name
-	}
-	if s.Folder != "" {
-		return filepath.Base(s.Folder)
-	}
-	return "space"
 }
 
 func (m *Model) drawTabBar(buf uv.Screen) {

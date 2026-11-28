@@ -11,7 +11,7 @@ export HC_SESSION=tuiob
 go build -o "$DEV/herdr-tuios" "$ROOT/cmd/herdr-tuios"
 go build -o "$DEV/hcshot" "$ROOT/tools/hcshot"
 rm -rf "$OUT" "$DEV/obh" "$DEV/obt" "$DEV/obs"; mkdir -p "$OUT" "$DEV/obh/herdr" "$DEV/obt" "$DEV/obs"
-: > "$DEV/obh/herdr/config.toml"; : > "$DEV/obt/config.toml"
+: > "$DEV/obh/herdr/config.toml"; printf '[ui.sidebar]\nadd_machine = false\n' > "$DEV/obt/config.toml" # herdr has no "add machine"
 P=tuiobp$(date +%s)
 start() {
   hc run --bg --name oa --cwd "$DEV/repo" env XDG_CONFIG_HOME="$DEV/obh" XDG_STATE_HOME="$DEV/obs" herdr --session ob >/dev/null
