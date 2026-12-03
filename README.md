@@ -6,6 +6,8 @@ on **herdr-core** and **tuios**.
 > An independent project: not made by or affiliated with the Herdr authors.
 > It works with their herdr-core, desktop app, CLI and plugins.
 
+![herdr-tuios: agents in spaces across two machines; jumping to the one that needs an answer](docs/demo.gif)
+
 It does what `herdr` (the TUI) does — spaces, tabs, split panes, a sidebar
 that knows which agent is working, blocked or done, keyboard and mouse — in
 whatever terminal you already use. Underneath it is different:
@@ -252,6 +254,9 @@ HC_SESSION=tuidev go run ./tools/hcshot tui '<c-b>' v   # type keys, print the s
 Design: [docs/design.md](docs/design.md). Releases: push a `vX.Y.Z` tag
 matching `version` in `cmd/herdr-tuios/main.go` and a CHANGELOG section;
 `.github/workflows/release.yml` builds and publishes.
+
+The demo GIF is recorded with [vhs](https://github.com/charmbracelet/vhs) in
+a made-up home with pretend agents: `tools/demo/record.sh`.
 
 MIT, see LICENSE. Key encoding adapted from tuios (MIT) and the bundled
 desktop themes (Apache-2.0): see NOTICE.

@@ -1,0 +1,46 @@
+#!/bin/bash
+# A pretend coding agent for the README recording: made-up output, and it
+# reports its state over OSC 7501 like a real agent, so the sidebar shows it.
+# usage: agent work|ask|done
+st() { printf '\033]7501;app=claude:state=%s\007' "$1"; }
+say() { printf '%b\n' "$1"; sleep "${2:-0.5}"; }
+dim='\033[2m' acc='\033[38;5;209m' ok='\033[32m' off='\033[0m'
+while [ ! -e "${DEMO_GO:-/dev/null}" ]; do sleep 0.2; done # wait for the recording
+clear
+case $1 in
+work)
+	st working
+	say "${dim}>${off} add rate limiting to the /orders endpoint" 1.2
+	say "${acc}●${off} Reading src/orders/handler.go" 1
+	say "${acc}●${off} Reading src/middleware/auth.go" 1
+	say "${acc}●${off} Writing src/middleware/ratelimit.go ${ok}+48${off}" 1.5
+	say "${acc}●${off} Editing src/orders/routes.go ${ok}+3${off} ${dim}-1${off}" 1.5
+	say "${acc}●${off} Running go test ./..." 4
+	say "  ${ok}ok${off}  acme/api/orders      0.41s"
+	say "  ${ok}ok${off}  acme/api/middleware  0.22s" 1
+	say "\nAdded a 100 req/min limiter, with tests." 0
+	st done
+	;;
+ask)
+	st working
+	say "${dim}>${off} show hourly forecasts on the home screen" 1
+	say "${acc}●${off} Reading src/screens/Home.tsx" 1
+	say "${acc}●${off} Reading src/api/forecast.ts" 1
+	st blocked
+	printf "\n${acc}?${off} Allow ${acc}npm install date-fns${off}? [y/n] "
+	read -r _
+	st working
+	say "${acc}●${off} Running npm install date-fns" 1.5
+	say "${acc}●${off} Writing src/components/HourlyStrip.tsx ${ok}+62${off}" 6
+	say "\nThe home screen now shows the next 12 hours." 0
+	st done
+	;;
+done)
+	st working
+	say "${dim}>${off} make the nightly build cache go modules" 0.3
+	say "${acc}●${off} Editing ci/nightly.yml ${ok}+6${off}" 0.3
+	say "\nThe nightly build now reuses its module cache." 0
+	st done
+	;;
+esac
+exec sleep 100000
