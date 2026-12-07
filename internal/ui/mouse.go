@@ -251,6 +251,9 @@ func (m *Model) onMouse(msg tea.MouseMsg) tea.Cmd {
 		if isWheel {
 			lines := m.cfg.UI.MouseScrollLines
 			up := mo.Button == tea.MouseWheelUp
+			if !up && mo.Button != tea.MouseWheelDown {
+				return nil // horizontal: a trackpad sends these with every vertical swipe
+			}
 			if p.AltScreen() {
 				key := "\x1b[B"
 				if up {

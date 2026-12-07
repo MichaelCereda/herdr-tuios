@@ -128,7 +128,7 @@ func (m *Model) popupMouse(msg tea.MouseMsg) tea.Cmd {
 	if w, ok := msg.(tea.MouseWheelMsg); ok {
 		if w.Mouse().Button == tea.MouseWheelUp {
 			pp.p.Scroll(m.cfg.UI.MouseScrollLines)
-		} else {
+		} else if w.Mouse().Button == tea.MouseWheelDown { // not horizontal
 			pp.p.Scroll(-m.cfg.UI.MouseScrollLines)
 		}
 	}

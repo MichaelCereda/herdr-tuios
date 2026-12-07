@@ -228,7 +228,7 @@ func (m *Model) panelMouse(q string, ps *panelState, msg tea.MouseMsg) tea.Cmd {
 	if w, ok := msg.(tea.MouseWheelMsg); ok {
 		if w.Mouse().Button == tea.MouseWheelUp {
 			ps.p.Scroll(m.cfg.UI.MouseScrollLines)
-		} else {
+		} else if w.Mouse().Button == tea.MouseWheelDown { // not horizontal
 			ps.p.Scroll(-m.cfg.UI.MouseScrollLines)
 		}
 	}
