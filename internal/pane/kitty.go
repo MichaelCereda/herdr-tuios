@@ -3,6 +3,7 @@ package pane
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"image/color"
 	"os"
@@ -40,7 +41,7 @@ var (
 	nextID   atomic.Uint32
 )
 
-func init() { nextID.Store(0x4d0000) } // below 2^24: one colour carries the id
+func init() { nextID.Store(0x10000) } // a marker cell holds ids up to 88208
 
 // SetGraphics turns kitty graphics on (Out set) for panes attached after.
 func SetGraphics(g *Graphics) { graphics.Store(g) }
@@ -149,6 +150,9 @@ func (k *kittyState) place(p *Pane, e *vt.Emulator, cmd *vt.KittyCommand, host u
 	}
 	if h == 0 {
 		h = cmd.Height
+	}
+	if d := cmd.Data; w == 0 && h == 0 && len(d) >= 24 && string(d[1:4]) == "PNG" {
+		w, h = int(binary.BigEndian.Uint32(d[16:])), int(binary.BigEndian.Uint32(d[20:]))
 	}
 	if cols == 0 && w > 0 {
 		cols = (w + cw - 1) / cw
