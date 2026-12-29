@@ -1,3 +1,8 @@
+## 0.2.3 (2026-12-29)
+
+- Pictures that programs print (kitty graphics) show again, in terminals
+  that can draw them. A PNG no longer needs its size in the command.
+
 ## 0.2.2 (2026-11-28)
 
 - Spaces nobody named are called after where their first terminal is now
