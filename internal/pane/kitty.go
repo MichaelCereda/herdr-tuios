@@ -58,7 +58,7 @@ type kittyState struct {
 	upload []byte            // chunks of an upload in progress (sent whole)
 	first  *vt.KittyCommand  // that upload's first chunk
 	host   uint32            // the outer id it goes under
-	large  bool              // it is too large: what still comes of it is dropped
+	drop   bool              // it can't be taken: what still comes of it goes nowhere
 	out    [][]byte          // queued for the outer terminal, sent after unlock
 }
 
@@ -84,12 +84,21 @@ func (p *Pane) setupKitty() {
 // onKitty runs inside term.Write, with p.mu held.
 func (p *Pane) onKitty(e *vt.Emulator, cmd *vt.KittyCommand, raw []byte) {
 	k := p.kitty
+	if !plain(raw) {
+		if cmd.More || k.first != nil {
+			k.drop, k.upload = true, nil
+			if k.first = cmd; !cmd.More {
+				k.first, k.drop = nil, false
+			}
+		}
+		return
+	}
 	// A chunked upload is collected and sent in one piece, so two panes'
 	// uploads never interleave on the outer terminal.
 	if k.first != nil {
 		if part := laterPart(raw, cmd.More); len(k.upload)+len(part) > maxUpload {
-			k.large, k.upload = true, nil
-		} else if !k.large {
+			k.drop, k.upload = true, nil
+		} else if !k.drop {
 			k.upload = append(k.upload, part...)
 		}
 		if !cmd.More {
@@ -147,13 +156,13 @@ func (k *kittyState) another(e *vt.Emulator) uint32 {
 }
 
 func (k *kittyState) flushUpload(p *Pane, e *vt.Emulator) {
-	cmd, data, large := k.first, k.upload, k.large
-	k.first, k.upload, k.large = nil, nil, false
+	cmd, data, drop := k.first, k.upload, k.drop
+	k.first, k.upload, k.drop = nil, nil, false
 	host, room := k.host, maxWaiting
 	for _, b := range k.out {
 		room -= len(b)
 	}
-	if large || len(data) > room {
+	if drop || len(data) > room {
 		return
 	}
 	if cmd.Medium.IsFile() {
@@ -276,6 +285,17 @@ func rewrite(raw []byte, host uint32, cmd *vt.KittyCommand) []byte {
 		out = append(append(out, ';'), payload...)
 	}
 	return append(out, "\x1b\\"...)
+}
+
+// plain reports whether a command holds only what one is written in. Anything
+// else could mean something of its own to the outer terminal.
+func plain(raw []byte) bool {
+	for _, c := range raw[3 : len(raw)-2] {
+		if (c < 0x20 || c > 0x7e) && c != '\r' && c != '\n' {
+			return false
+		}
+	}
+	return true
 }
 
 // laterPart is a part of an upload after its first: data, and whether more follows.

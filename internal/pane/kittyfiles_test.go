@@ -193,3 +193,38 @@ func TestLaterPartsAreOnlyData(t *testing.T) {
 		t.Fatalf("the parts: %q", sent)
 	}
 }
+
+// A command holds letters, digits and signs only. One with anything else is
+// dropped, with the upload it belongs to, and the picture after it shows.
+func TestCommandsWithOtherBytes(t *testing.T) {
+	const keys, data = "a=T,i=5,f=32,s=1,v=1", "AAAA"
+	for _, b := range []string{"\x9c", "\x90", "\u009c", "\a", "\x7f", "\x00"} {
+		for where, sent := range map[string]string{
+			"the only part's data":  keys + ";AA" + b + "AAAA==",
+			"the first part's":      keys + ",m=1;AA" + b + "AA\x1b\\\x1b_Gm=0;AA==",
+			"a later part's":        keys + ",m=1;" + data + "\x1b\\\x1b_Gm=1;AA" + b + "AA\x1b\\\x1b_Gm=0;AA==",
+			"the last part's":       keys + ",m=1;" + data + "\x1b\\\x1b_Gm=0;A" + b + "A==",
+			"the keys":              keys + ",X=1" + b + ";AAAAAA==",
+			"the first part's keys": keys + ",m=1,X=1" + b + ";" + data + "\x1b\\\x1b_Gm=0;AA==",
+			"a later part's keys":   keys + ",m=1;" + data + "\x1b\\\x1b_Gm=1,q=2" + b + ";AAAA\x1b\\\x1b_Gm=0;AA==",
+		} {
+			t.Run(fmt.Sprintf("%q in %s", b, where), func(t *testing.T) {
+				p := offline(t)
+				_, _ = p.term.Write([]byte("\x1b_G" + sent + "\x1b\\"))
+				if out := sentTo(p); out != "" {
+					t.Errorf("sent %q", out)
+				}
+				_, _ = p.term.Write([]byte("\x1b_Ga=T,i=6," + twoByTwo))
+				if out := sentTo(p); !strings.Contains(out, "a=p,") || len(drawn(p)) != 1 {
+					t.Errorf("the next picture doesn't show: %q", out)
+				}
+			})
+		}
+	}
+	// Lines may be broken.
+	p := offline(t)
+	_, _ = p.term.Write([]byte("\x1b_G" + keys + ";AAAA\r\nAA==\x1b\\"))
+	if out := sentTo(p); !strings.Contains(out, "a=p,") {
+		t.Errorf("data in lines isn't sent: %q", out)
+	}
+}
