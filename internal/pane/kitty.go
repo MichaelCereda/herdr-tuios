@@ -6,7 +6,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"image/color"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -43,14 +45,20 @@ var (
 
 func init() { nextID.Store(0x10000) } // a marker cell holds ids up to 88208
 
+// maxLoose is how many pictures sent without a number a pane keeps. The next
+// one takes the oldest's id: the ids a marker cell can hold are few.
+const maxLoose = 128
+
 // SetGraphics turns kitty graphics on (Out set) for panes attached after.
 func SetGraphics(g *Graphics) { graphics.Store(g) }
 
 // kittyState is one pane's image bookkeeping.
 type kittyState struct {
 	ids    map[uint32]uint32 // guest image id → outer id
+	loose  []uint32          // outer ids of pictures sent without a number, oldest first
 	upload []byte            // chunks of an upload in progress (sent whole)
 	first  *vt.KittyCommand  // that upload's first chunk
+	host   uint32            // the outer id it goes under
 	out    [][]byte          // queued for the outer terminal, sent after unlock
 }
 
@@ -89,11 +97,15 @@ func (p *Pane) onKitty(e *vt.Emulator, cmd *vt.KittyCommand, raw []byte) {
 	case 'q': // a query: say yes, we can
 		e.WriteResponse(vt.BuildKittyResponse(true, cmd.ImageID, ""))
 	case 't', 'T', 'f':
-		if cmd.ImageID == 0 {
-			return
+		if cmd.ImageID != 0 {
+			k.host = k.outer(cmd.ImageID)
+		} else if cmd.Action == 'T' {
+			k.host = k.another(e)
+		} else {
+			return // nothing could ever show it
 		}
 		k.first = cmd
-		k.upload = rewrite(raw, k.host(cmd.ImageID), cmd)
+		k.upload = rewrite(raw, k.host, cmd)
 		if !cmd.More {
 			k.flushUpload(p, e)
 		}
@@ -106,7 +118,7 @@ func (p *Pane) onKitty(e *vt.Emulator, cmd *vt.KittyCommand, raw []byte) {
 	}
 }
 
-func (k *kittyState) host(guest uint32) uint32 {
+func (k *kittyState) outer(guest uint32) uint32 {
 	if h, ok := k.ids[guest]; ok {
 		return h
 	}
@@ -115,10 +127,25 @@ func (k *kittyState) host(guest uint32) uint32 {
 	return h
 }
 
+// another returns the outer id for a picture sent without a number: a new
+// one, or the oldest such picture's, whose cells on the screen go blank.
+func (k *kittyState) another(e *vt.Emulator) uint32 {
+	var h uint32
+	if len(k.loose) < maxLoose {
+		h = nextID.Add(1)
+	} else {
+		h, k.loose = k.loose[0], k.loose[1:]
+		k.out = append(k.out, fmt.Appendf(nil, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", h))
+		e.EraseImageMarkers(func(id uint32) bool { return id == h })
+	}
+	k.loose = append(k.loose, h)
+	return h
+}
+
 func (k *kittyState) flushUpload(p *Pane, e *vt.Emulator) {
 	cmd, data := k.first, k.upload
 	k.first, k.upload = nil, nil
-	host := k.ids[cmd.ImageID]
+	host := k.host
 	if cmd.Medium.IsFile() {
 		// The outer terminal may not see this machine's files: send bytes.
 		b, err := os.ReadFile(cmd.FilePath)
@@ -137,6 +164,7 @@ func (k *kittyState) flushUpload(p *Pane, e *vt.Emulator) {
 }
 
 // place shows a direct placement as placeholder cells reserved in the grid.
+// A program that asks for placeholders (U=1) writes those cells itself.
 func (k *kittyState) place(p *Pane, e *vt.Emulator, cmd *vt.KittyCommand, host uint32) {
 	cols, rows := cmd.Columns, cmd.Rows
 	g := graphics.Load()
@@ -163,13 +191,17 @@ func (k *kittyState) place(p *Pane, e *vt.Emulator, cmd *vt.KittyCommand, host u
 	if cols == 0 || rows == 0 {
 		return
 	}
-	cols, rows = min(cols, p.cols), min(rows, 4*p.rows)
+	if !cmd.Virtual {
+		cols, rows = min(cols, p.cols), min(rows, 4*p.rows)
+	}
 	ctrl := fmt.Sprintf("a=p,U=1,q=2,i=%d,c=%d,r=%d", host, cols, rows)
 	if cmd.SourceWidth > 0 {
 		ctrl += fmt.Sprintf(",x=%d,y=%d,w=%d,h=%d", cmd.SourceX, cmd.SourceY, cmd.SourceWidth, cmd.SourceHeight)
 	}
 	k.out = append(k.out, []byte("\x1b_G"+ctrl+"\x1b\\"))
-	e.PlaceImageMarkers(rows, cols, host, cmd.CursorMove != 1)
+	if !cmd.Virtual {
+		e.PlaceImageMarkers(rows, cols, host, cmd.CursorMove != 1)
+	}
 }
 
 func (k *kittyState) delete(e *vt.Emulator, cmd *vt.KittyCommand) {
@@ -189,6 +221,7 @@ func (k *kittyState) delete(e *vt.Emulator, cmd *vt.KittyCommand) {
 				delete(k.ids, g)
 			}
 		}
+		gone = append(gone, k.loose...)
 	default:
 		return // other targets (by cell, by z): ponytail: not translated yet
 	}
@@ -279,7 +312,7 @@ func (p *Pane) releaseKitty() {
 		return
 	}
 	var b []byte
-	for _, h := range p.kitty.ids {
+	for _, h := range append(slices.Collect(maps.Values(p.kitty.ids)), p.kitty.loose...) {
 		b = fmt.Appendf(b, "\x1b_Ga=d,d=I,q=2,i=%d\x1b\\", h)
 	}
 	if len(b) > 0 {
@@ -305,7 +338,7 @@ func placeholderCell(c *uv.Cell) (*uv.Cell, bool) {
 func (p *Pane) HasImages() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.kitty != nil && len(p.kitty.ids) > 0
+	return p.kitty != nil && len(p.kitty.ids)+len(p.kitty.loose) > 0
 }
 
 // CurrentGraphics is the graphics setup in effect (nil: off).
