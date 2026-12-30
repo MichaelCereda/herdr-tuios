@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image/color"
 	"maps"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -59,6 +58,7 @@ type kittyState struct {
 	upload []byte            // chunks of an upload in progress (sent whole)
 	first  *vt.KittyCommand  // that upload's first chunk
 	host   uint32            // the outer id it goes under
+	large  bool              // it is too large: what still comes of it is dropped
 	out    [][]byte          // queued for the outer terminal, sent after unlock
 }
 
@@ -87,7 +87,11 @@ func (p *Pane) onKitty(e *vt.Emulator, cmd *vt.KittyCommand, raw []byte) {
 	// A chunked upload is collected and sent in one piece, so two panes'
 	// uploads never interleave on the outer terminal.
 	if k.first != nil {
-		k.upload = append(k.upload, raw...)
+		if part := laterPart(raw, cmd.More); len(k.upload)+len(part) > maxUpload {
+			k.large, k.upload = true, nil
+		} else if !k.large {
+			k.upload = append(k.upload, part...)
+		}
 		if !cmd.More {
 			k.flushUpload(p, e)
 		}
@@ -143,17 +147,20 @@ func (k *kittyState) another(e *vt.Emulator) uint32 {
 }
 
 func (k *kittyState) flushUpload(p *Pane, e *vt.Emulator) {
-	cmd, data := k.first, k.upload
-	k.first, k.upload = nil, nil
-	host := k.host
+	cmd, data, large := k.first, k.upload, k.large
+	k.first, k.upload, k.large = nil, nil, false
+	host, room := k.host, maxWaiting
+	for _, b := range k.out {
+		room -= len(b)
+	}
+	if large || len(data) > room {
+		return
+	}
 	if cmd.Medium.IsFile() {
 		// The outer terminal may not see this machine's files: send bytes.
-		b, err := os.ReadFile(cmd.FilePath)
-		if err != nil {
+		b := readPicture(cmd.Medium, cmd.FilePath, min(maxPicture, room/3*2)) // base64 is larger
+		if b == nil {
 			return
-		}
-		if cmd.Medium == 't' && vt.KittyInTempDir(cmd.FilePath) {
-			_ = os.Remove(cmd.FilePath) // a temporary file is the terminal's to delete
 		}
 		data = direct(host, cmd, b)
 	}
@@ -269,6 +276,16 @@ func rewrite(raw []byte, host uint32, cmd *vt.KittyCommand) []byte {
 		out = append(append(out, ';'), payload...)
 	}
 	return append(out, "\x1b\\"...)
+}
+
+// laterPart is a part of an upload after its first: data, and whether more follows.
+func laterPart(raw []byte, more bool) []byte {
+	_, payload, _ := bytes.Cut(raw[3:len(raw)-2], []byte{';'})
+	m := "\x1b_Gm=0;"
+	if more {
+		m = "\x1b_Gm=1;"
+	}
+	return append(append([]byte(m), payload...), "\x1b\\"...)
 }
 
 // direct re-sends file bytes inline, in 4 KiB chunks.
