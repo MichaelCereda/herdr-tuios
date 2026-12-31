@@ -1,3 +1,9 @@
+## 0.2.4 (2026-12-31)
+
+- Security fix. Everyone on 0.2.0 to 0.2.3 should update.
+- Pictures sent without a number show, and a picture is no longer drawn
+  twice. Pictures in files and in parts are read within limits.
+
 ## 0.2.3 (2026-12-29)
 
 - Pictures that programs print (kitty graphics) show again, in terminals
